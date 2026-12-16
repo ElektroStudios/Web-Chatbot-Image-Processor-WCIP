@@ -95,9 +95,13 @@ I developed WCIP to process large collections of images using web-based AI image
 
 ## 🖼️ Screenshots
 
+_These screenshots may show an earlier version of the application._
+
 ![screenshot](/Images/screenshot_01.png)
 
-## 🎦 Videos
+## 🎦 Demos
+
+_These demos may show an earlier version of the application._
 
 ![screenshot](/Images/demo_history.gif)
 
