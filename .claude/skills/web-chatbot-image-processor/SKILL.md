@@ -15,7 +15,7 @@ This skill is provider-neutral and does not require a particular assistant, shel
 
 Read the following references as applicable, resolving paths relative to this SKILL.md:
 
-- [project-behavior.md](references/project-behavior.md): WCIP-specific UI, persistence, scan, hashing and browser workflow invariants. Read before modifying application behavior.
+- [project-behavior.md](references/project-behavior.md): WCIP-specific UI, persistence, scan, hashing, browser workflow and selector calibration invariants. Read before modifying application behavior.
 - [project-discovery.md](references/project-discovery.md): repository inventory, initialization, naming, frameworks, build configuration and template placeholders. Read before every implementation task.
 - [coding-standards.md](references/coding-standards.md): mandatory general engineering, VB.NET, XML documentation, .NET compatibility, WinForms, interop, scripts, console tools and known language pitfalls. Read before writing or modifying any code, tests, scripts or UI.
 - [testing-and-verification.md](references/testing-and-verification.md): regression coverage, test integration, builds, platform limitations and truthful results. Read before implementing or verifying changes.
