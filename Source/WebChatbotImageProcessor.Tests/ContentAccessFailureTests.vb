@@ -191,4 +191,25 @@ Public NotInheritable Class ContentAccessFailureTests
         End If
     End Sub
 
+    ''' <summary>Verifies the classification of generic request fulfillment failure diagnostics.</summary>
+    ''' <param name="message">The assistant response to classify.</param>
+    ''' <param name="expected">Whether the response represents a generic generation error.</param>
+    <Theory>
+    <InlineData("I'm having a hard time fulfilling your request. Can I help you with something else instead?", True)>
+    <InlineData("I am having trouble completing this task. Can I help with something else?", True)>
+    <InlineData("I'm having difficulty processing your request. Could I help you with something else?", True)>
+    <InlineData("I'm struggling to fulfill your request. May I help you with something else instead?", True)>
+    <InlineData("Can I help you with something else instead?", False)>
+    <InlineData("I'm having a hard time fulfilling your request because it violates our content policy. Can I help you with something else?", False)>
+    <InlineData("I'm having a hard time fulfilling your request. Can I help you with something else instead? This violates our safety policy.", False)>
+    <InlineData("I'm having trouble processing explicit content. Can I help with something else?", False)>
+    Public Sub RequestFulfillmentFailureIsRecognized(message As String, expected As Boolean)
+        Assert.Equal(expected, ResponseClassifier.IsTemporaryError(message))
+
+        If expected Then
+            Assert.False(ResponseClassifier.IsRefusal(message))
+            Assert.False(ResponseClassifier.IsQuota(message))
+        End If
+    End Sub
+
 End Class

@@ -1,4 +1,4 @@
-Enhance the provided image while preserving its original subject, composition, artistic style, and overall appearance.
+﻿Enhance the provided image while preserving its original subject, composition, artistic style, and overall appearance.
 
 - Improve image clarity, sharpness, and fine details naturally.
 - Optimize lighting, contrast, color balance, and dynamic range.

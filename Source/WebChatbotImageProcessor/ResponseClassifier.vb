@@ -104,7 +104,15 @@ Friend Module ResponseClassifier
     ''' <summary>Text patterns that identify temporary or generic generation errors.</summary>
     Private ReadOnly ErrorPatterns As String() = {
         "\b(?:error|errors|exception|exceptions)\b",
-        "\b(?:something went wrong|technical (?:issue|problem)|temporarily unavailable|try again later|service unavailable|algo sali[oó] mal|problema t[eé]cnico|temporalmente no disponible|int[eé]ntalo de nuevo m[aá]s tarde)\b"
+        "\b(?:something went wrong|technical (?:issue|problem)|temporarily unavailable|try again later|service unavailable|algo sali[oó] mal|problema t[eé]cnico|temporalmente no disponible|int[eé]ntalo de nuevo m[aá]s tarde)\b",
+        "\A\s*(?:sorry\s*[,!.]?\s+)?" &
+        "I(?:'m|\s+am)\s+" &
+        "(?:having\s+(?:a\s+hard\s+time|trouble|difficult(?:y|ies))\s+(?:with\s+)?|struggling\s+(?:with\s+|to\s+)?)" &
+        "(?:fulfill?(?:ing)?|complet(?:e|ing)|process(?:ing)?|handl(?:e|ing)|carry(?:ing)?\s+out)\s+" &
+        "(?:your\s+(?:request|task|prompt)|(?:this|that)\s+(?:request|task|prompt)|this|that|it)" &
+        "\s*[.!?]\s*" &
+        "(?:can|could|may)\s+I\s+(?:help|assist)(?:\s+you)?\s+with\s+something\s+else(?:\s+instead)?" &
+        "[.!?]?\s*\z"
     }
     ''' <summary>Determines whether the response reports a transient technical failure rather than a quota or refusal.</summary>
     ''' <param name="value">The response or notification text to inspect.</param>

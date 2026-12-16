@@ -44,4 +44,31 @@
     <PackageReference Include="Microsoft.Playwright" Version="1.66.0" />
     <None Update="Prompt.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- WCIP uses an installed Chrome and the Playwright Inspector, not the browser installers or standalone report tools. -->
+  <ItemGroup>
+    <WcipUnusedPlaywrightFile Include="playwright.ps1" />
+    <WcipUnusedPlaywrightFile Include=".playwright\package\README.md" />
+    <WcipUnusedPlaywrightFile Include=".playwright\package\index.d.ts" />
+    <WcipUnusedPlaywrightFile Include=".playwright\package\lib\xdg-open" />
+    <WcipUnusedPlaywrightDirectory Include=".playwright\package\bin" />
+    <WcipUnusedPlaywrightDirectory Include=".playwright\package\types" />
+    <WcipUnusedPlaywrightDirectory Include=".playwright\package\lib\tools\skills" />
+    <WcipUnusedPlaywrightDirectory Include=".playwright\package\lib\vite\dashboard" />
+    <WcipUnusedPlaywrightDirectory Include=".playwright\package\lib\vite\htmlReport" />
+  </ItemGroup>
+  <!-- Separate targets are necessary because Build and Publish can run in the same MSBuild invocation. -->
+  <Target Name="TrimPlaywrightBuildOutput" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true' And '$(TargetDir)' != ''">
+    <PropertyGroup>
+      <_WcipBuildOutput>$([MSBuild]::EnsureTrailingSlash('$(TargetDir)'))</_WcipBuildOutput>
+    </PropertyGroup>
+    <Delete Files="@(WcipUnusedPlaywrightFile->'$(_WcipBuildOutput)%(Identity)')" />
+    <RemoveDir Directories="@(WcipUnusedPlaywrightDirectory->'$(_WcipBuildOutput)%(Identity)')" />
+  </Target>
+  <Target Name="TrimPlaywrightPublishOutput" AfterTargets="Publish" Condition="'$(DesignTimeBuild)' != 'true' And '$(PublishDir)' != ''">
+    <PropertyGroup>
+      <_WcipPublishOutput>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_WcipPublishOutput>
+    </PropertyGroup>
+    <Delete Files="@(WcipUnusedPlaywrightFile->'$(_WcipPublishOutput)%(Identity)')" />
+    <RemoveDir Directories="@(WcipUnusedPlaywrightDirectory->'$(_WcipPublishOutput)%(Identity)')" />
+  </Target>
 </Project>
