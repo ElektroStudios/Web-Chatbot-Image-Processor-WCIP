@@ -160,6 +160,7 @@ Partial Public Class MainForm
         Me._output.Text = Me._settings.OutputDirectory
         Me._prompt.Text = NormalizeLineEndings(Me._settings.Prompt)
         Me._enableFollowUpDraft.Checked = Me._settings.FollowUpDraftEnabled
+        Me._followUpReattachImage.Checked = Me._settings.FollowUpReattachImage
         Me._manualFollowUpDraft.Text = NormalizeLineEndings(Me._settings.ManualFollowUpDraft)
         Me.UpdateFollowUpDraftControls()
         Me._processed.Text = Me._settings.ProcessedDirectory
@@ -241,6 +242,7 @@ Partial Public Class MainForm
         help.SetToolTip(Me._outputBrowse, "Browse for the folder where generated images are downloaded.")
         help.SetToolTip(Me._processedBrowse, "Browse for the folder where processed source images are moved.")
         help.SetToolTip(Me._openOutput, "Open the download folder in File Explorer.")
+        help.SetToolTip(Me._followUpReattachImage, "Attach the same original image and the follow-up prompt in one message after an eligible reply. Recognized refusals are not resubmitted.")
         help.SetToolTip(Me._saveSettings, "Save the current settings for the selected chatbot.")
         help.SetToolTip(Me._resetSettings, "Restore the default settings without changing folders, prompts, history or profiles.")
         help.SetToolTip(Me._openData, "Open the application data folder in File Explorer.")
@@ -356,6 +358,7 @@ Partial Public Class MainForm
         Me._settings.ChromePath = Me._chromePath.Text.Trim()
         Me._settings.Prompt = NormalizeLineEndings(Me._prompt.Text)
         Me._settings.FollowUpDraftEnabled = Me._enableFollowUpDraft.Checked
+        Me._settings.FollowUpReattachImage = Me._followUpReattachImage.Checked
         Me._settings.ManualFollowUpDraft = NormalizeLineEndings(Me._manualFollowUpDraft.Text)
         Me._settings.ProcessedDirectory = Me._processed.Text.Trim()
         Me._settings.MoveOriginals = Me._moveOriginals.Checked
@@ -554,7 +557,8 @@ Partial Public Class MainForm
     ''' <summary>Synchronizes the enabled state of the follow-up draft editor with its option and current activity.</summary>
     Private Sub UpdateFollowUpDraftControls()
         Me._enableFollowUpDraft.Enabled = Not Me._active
-        Me._manualFollowUpDraft.Enabled = Not Me._active AndAlso Me._enableFollowUpDraft.Checked
+        Me._followUpReattachImage.Enabled = Not Me._active AndAlso Me._enableFollowUpDraft.Checked
+        Me._manualFollowUpDraft.Enabled = Me._followUpReattachImage.Enabled
     End Sub
 
     ''' <summary>Displays a file picker for the Chrome executable and updates the corresponding setting.</summary>
@@ -858,11 +862,11 @@ Partial Public Class MainForm
                 ' Automatic follow-up: one extra message with the user's own instructions,
                 ' in the same conversation, only after a recognized rejection.
                 If result.State = JobStatus.Rejected AndAlso Not followUpUsed Then
-                    Dim skipReason As String = Me.FollowUpSkipReason(result)
+                    Dim skipReason As String = result.FollowUpSkipReason(Me._settings)
                     If skipReason.Length = 0 Then
                         followUpUsed = True
                         rejectionDetail = result.Detail
-                        result = Await Me.SendFollowUpAsync(job, result, token).ConfigureAwait(True)
+                        result = Await Me.SendFollowUpAsync(job, token).ConfigureAwait(True)
                         Me.Log("FOLLOW-UP " & ResultLabel(result) & ": " & job.FileName & " — " & result.Detail)
                         Me.RefreshHistory()
                     ElseIf Me._settings.FollowUpDraftEnabled Then
@@ -1003,45 +1007,56 @@ Partial Public Class MainForm
         End Select
     End Function
 
-    ' Empty string means "send it". Otherwise the reason is logged.
-    ''' <summary>Determines why a follow-up draft cannot be used for a particular generation outcome.</summary>
-    ''' <param name="rejection">The classified generation outcome associated with the follow-up decision.</param>
-    ''' <returns>The reason to skip the follow-up, or an empty string if no reason applies.</returns>
-    Private Function FollowUpSkipReason(rejection As GenerationResult) As String
-        If Not Me._settings.FollowUpDraftEnabled Then Return "disabled."
-        If String.IsNullOrWhiteSpace(Me._settings.ManualFollowUpDraft) Then Return "the follow-up prompt is empty."
-        ' Without access to the image, extra text cannot fix anything.
-        If ResponseClassifier.IsContentUnavailable(rejection.Detail) Then Return "the chatbot cannot access the image; extra text would not help."
-        Return ""
-    End Function
-
-    ' Sends the user's follow-up text once, in the same chat, and returns the new result.
-    ' The message is text only: the image and the previous answer are already in the chat.
+    ' Sends the user's follow-up once in the same chat, optionally with the original image.
     ''' <summary>Handles the configured follow-up workflow for the supplied job and records the resulting generation outcome.</summary>
     ''' <param name="job">The history record associated with the source image.</param>
-    ''' <param name="rejection">The classified generation outcome associated with the follow-up decision.</param>
     ''' <param name="token">The cancellation token used to observe a request to stop the operation.</param>
     ''' <returns>A task whose result is the resulting generation outcome.</returns>
     '''
     ''' <exception cref="InvalidOperationException">The conversation changed unexpectedly before the follow-up could be submitted.</exception>
-    Private Async Function SendFollowUpAsync(job As ImageJob, rejection As GenerationResult, token As CancellationToken) As Task(Of GenerationResult)
+    ''' <exception cref="IOException">The original image cannot be read or its fingerprint has changed.</exception>
+    Private Async Function SendFollowUpAsync(job As ImageJob, token As CancellationToken) As Task(Of GenerationResult)
         Dim text As String = NormalizeLineEndings(Me._settings.ManualFollowUpDraft).Trim()
-        Me.Log("FOLLOW-UP: sending your extra instructions once for " & job.FileName & ".")
-        Me._status.Text = "Rejected. Sending follow-up for " & job.FileName & "…"
+        Dim reattach As Boolean = Me._settings.FollowUpReattachImage
+        Me.Log($"FOLLOW-UP: sending your extra instructions once for {job.FileName}{If(reattach, " with the original image.", ".")}")
+        Me._status.Text = $"Rejected. Sending follow-up for {job.FileName}…"
+        Dim conversationUrl As String = Me._web.CurrentUrl
         Dim beforeResponses As Integer = Await Me._web.ResponseCountAsync().ConfigureAwait(True)
         Dim beforeUsers As Integer = Await Me._web.UserTurnCountAsync().ConfigureAwait(True)
         Dim unexpectedUsers As Boolean = If(Me._provider = ChatProvider.ChatGPT, beforeUsers > Me._turns, beforeUsers <> Me._turns)
         If beforeResponses <> Me._turns OrElse unexpectedUsers Then Throw New InvalidOperationException("Conversation changed unexpectedly. Do not send messages manually while queue is running.")
-        Await Me._web.PrepareFollowUpAsync(text, token).ConfigureAwait(True)
-        If Await Me._web.CheckQuotaAsync().ConfigureAwait(True) Then
-            Return New GenerationResult With {.State = JobStatus.QuotaExceeded, .Detail = "Visible quota message before the follow-up."}
-        End If
-        job.Attempts += 1
-        Me._history.Update(job, JobStatus.Sending, "About to submit the follow-up to " & Me._provider.ToString() & ".")
-        Me.RefreshHistory()
         Dim followUpResult As GenerationResult
         Try
-            Await Me._web.SendAsync(token, followUp:=True).ConfigureAwait(True)
+            If Await Me._web.CheckQuotaAsync().ConfigureAwait(True) Then
+                Return New GenerationResult With {.State = JobStatus.QuotaExceeded, .Detail = "Visible quota message before preparing the follow-up."}
+            End If
+            If reattach Then
+                ' Revalidate the same source and prevent write/delete sharing until it has been attached.
+                Using sourceStream As New FileStream(job.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                    Dim actualHash As String = Await Task.Run(Function() HistoryStore.Hash(sourceStream, token), token).ConfigureAwait(True)
+                    If Not String.Equals(job.ContentHash, actualHash, StringComparison.OrdinalIgnoreCase) Then Throw New IOException("Source changed after the initial submission. The follow-up was not sent.")
+                    Me.Log($"FOLLOW-UP: reattaching {job.FileName}.")
+                    Await Me._web.PrepareAsync(job.FilePath, text, token, requireEmptyDraft:=True).ConfigureAwait(True)
+                End Using
+            Else
+                Await Me._web.PrepareFollowUpAsync(text, token).ConfigureAwait(True)
+            End If
+            If Await Me._web.CheckQuotaAsync().ConfigureAwait(True) Then
+                Return New GenerationResult With {.State = JobStatus.QuotaExceeded, .Detail = "Visible quota message before the follow-up."}
+            End If
+            If reattach Then
+                ' Uploading may take time. Do not send into a different conversation or turn.
+                If Not String.Equals(conversationUrl, Me._web.CurrentUrl, StringComparison.Ordinal) OrElse
+                    Await Me._web.ResponseCountAsync().ConfigureAwait(True) <> beforeResponses OrElse
+                    (Me._provider = ChatProvider.Gemini AndAlso Await Me._web.UserTurnCountAsync().ConfigureAwait(True) <> beforeUsers) Then
+                    Throw New InvalidOperationException("Conversation changed during follow-up preparation. No follow-up was sent.")
+                End If
+            End If
+            token.ThrowIfCancellationRequested()
+            job.Attempts += 1
+            Me._history.Update(job, JobStatus.Sending, "About to submit the follow-up to " & Me._provider.ToString() & ".")
+            Me.RefreshHistory()
+            Await Me._web.SendAsync(token, textOnlyFollowUp:=Not reattach, expectedImagePath:=If(reattach, job.FilePath, Nothing)).ConfigureAwait(True)
             Me._turns += 1
             job.ConversationUrl = Me._web.CurrentUrl
             Me._history.Update(job, JobStatus.Submitted, "Follow-up sent. Waiting for " & Me._provider.ToString() & ".")
@@ -1051,7 +1066,7 @@ Partial Public Class MainForm
             job.ConversationUrl = Me._web.CurrentUrl
         Catch ex As Exception
             job.ConversationUrl = Me._web.CurrentUrl
-            Me._history.Update(job, JobStatus.Failed, "Follow-up submission or response failed: " & ex.Message)
+            Me._history.Update(job, JobStatus.Failed, "Follow-up preparation, submission or response failed: " & ex.Message)
             Throw
         End Try
         ' Preserve the technical failure classification. The queue handles it as Failed

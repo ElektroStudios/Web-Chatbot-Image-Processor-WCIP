@@ -32,6 +32,8 @@ Partial Public Class MainForm
     Friend WithEvents _followUpLayout As DarkTable
     ''' <summary>Enables the configured follow-up draft controls.</summary>
     Friend WithEvents _enableFollowUpDraft As DarkCheckBox
+    ''' <summary>Includes the original source image in an eligible automatic follow-up.</summary>
+    Friend WithEvents _followUpReattachImage As DarkCheckBox
     ''' <summary>Provides the focus-sensitive border around the primary prompt editor.</summary>
     Friend WithEvents _mainPromptFrame As DarkTable
     ''' <summary>Provides the focus-sensitive border around the follow-up draft editor.</summary>
@@ -337,9 +339,10 @@ Partial Public Class MainForm
         Me._followUpLayout.Name = "_followUpLayout"
         Me._followUpLayout.Dock = DockStyle.Fill
         Me._followUpLayout.ColumnCount = 1
-        Me._followUpLayout.RowCount = 2
+        Me._followUpLayout.RowCount = 3
         Me._followUpLayout.Margin = Padding.Empty
         Me._followUpLayout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
+        Me._followUpLayout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Me._followUpLayout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Me._followUpLayout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         Me._enableFollowUpDraft = New DarkCheckBox()
@@ -348,6 +351,13 @@ Partial Public Class MainForm
         Me._enableFollowUpDraft.Dock = DockStyle.Fill
         Me._enableFollowUpDraft.AutoSize = True
         Me._enableFollowUpDraft.Margin = New Padding(0, 0, 0, 6)
+        Me._followUpReattachImage = New DarkCheckBox()
+        Me._followUpReattachImage.Name = "_followUpReattachImage"
+        Me._followUpReattachImage.Text = "Reattach the original image to the follow-up message"
+        Me._followUpReattachImage.Dock = DockStyle.Fill
+        Me._followUpReattachImage.AutoSize = True
+        Me._followUpReattachImage.Margin = New Padding(0, 0, 0, 6)
+        Me._followUpReattachImage.Enabled = False
         Me._followUpFrame = New DarkTable()
         Me._followUpFrame.Name = "_followUpFrame"
         Me._followUpFrame.Dock = DockStyle.Fill
@@ -1010,7 +1020,8 @@ Partial Public Class MainForm
         Me._mainPromptTab.Controls.Add(Me._mainPromptFrame)
         Me._followUpFrame.Controls.Add(Me._manualFollowUpDraft, 0, 0)
         Me._followUpLayout.Controls.Add(Me._enableFollowUpDraft, 0, 0)
-        Me._followUpLayout.Controls.Add(Me._followUpFrame, 0, 1)
+        Me._followUpLayout.Controls.Add(Me._followUpReattachImage, 0, 1)
+        Me._followUpLayout.Controls.Add(Me._followUpFrame, 0, 2)
         Me._followUpTab.Controls.Add(Me._followUpLayout)
         Me._promptTabs.TabPages.AddRange(New TabPage() {Me._mainPromptTab, Me._followUpTab})
         Me._promptFrame.Controls.Add(Me._promptTabs, 0, 0)
@@ -1121,7 +1132,8 @@ Partial Public Class MainForm
         Me._mainPromptFrame.TabIndex = 0
         Me._followUpLayout.TabIndex = 0
         Me._enableFollowUpDraft.TabIndex = 0
-        Me._followUpFrame.TabIndex = 1
+        Me._followUpReattachImage.TabIndex = 1
+        Me._followUpFrame.TabIndex = 2
         Me._manualFollowUpDraft.TabIndex = 0
         Me._stats.TabIndex = 4
         Me._progress.TabIndex = 5

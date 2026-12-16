@@ -25,6 +25,21 @@ Friend Class GenerationResult
     ''' <summary>Indicates that response monitoring reached its deadline without identifying a definitive result.</summary>
     Public Property ResponseTimedOut As Boolean
 
+    ''' <summary>Determines why an automatic follow-up is not eligible for this outcome.</summary>
+    ''' <param name="settings">The active provider's follow-up preferences.</param>
+    ''' <returns>The reason to skip the follow-up, or an empty string when eligible.</returns>
+    Friend Function FollowUpSkipReason(settings As AppSettings) As String
+        If Me.State <> JobStatus.Rejected Then Return "the result is not a rejection."
+        If Not settings.FollowUpDraftEnabled Then Return "disabled."
+        If String.IsNullOrWhiteSpace(settings.ManualFollowUpDraft) Then Return "the follow-up prompt is empty."
+
+        ' Skip the text-only follow-up when the chatbot cannot access the image (without access to the image, extra text cannot fix anything.)
+        If Not settings.FollowUpReattachImage AndAlso ResponseClassifier.IsContentUnavailable(Me.Detail) Then
+            Return "the chatbot cannot access the image and image reattachment is disabled."
+        End If
+        Return ""
+    End Function
+
     ''' <summary>Identifies response failures that can be handled without stopping the queue.</summary>
     ''' <returns>True for a classified temporary chatbot error or an explicit response timeout; otherwise, False.</returns>
     Friend Function IsRecoverableResponseFailure() As Boolean
@@ -1054,12 +1069,13 @@ Friend Class ChatbotWebClient
     ''' <param name="imagePath">The path of the local source image.</param>
     ''' <param name="prompt">The text to place in the composer.</param>
     ''' <param name="token">The cancellation token for the operation.</param>
+    ''' <param name="requireEmptyDraft">Whether to reject unsent text instead of clearing it, as required for follow-ups.</param>
     ''' <returns>A task that represents completion of the asynchronous operation.</returns>
     '''
     ''' <exception cref="InvalidOperationException">The page, composer, attachment or upload controls are not in a state that permits preparing a new request safely.</exception>
     ''' <exception cref="FileNotFoundException">The source image file no longer exists.</exception>
     ''' <exception cref="OperationCanceledException">Cancellation has been requested.</exception>
-    Public Async Function PrepareAsync(imagePath As String, prompt As String, token As CancellationToken) As Task
+    Public Async Function PrepareAsync(imagePath As String, prompt As String, token As CancellationToken, Optional requireEmptyDraft As Boolean = False) As Task
         Me._chatGPTPreparedFileName = ""
         Await Me.CheckVerificationAsync().ConfigureAwait(False)
         Me.RequirePage()
@@ -1080,7 +1096,11 @@ Friend Class ChatbotWebClient
         End If
         Dim preview As ILocator = If(composer Is Nothing, Me._page.Locator(Me._settings.AttachmentPreviewSelector), composer.Locator(Me._settings.AttachmentPreviewSelector))
         If Await Me.AttachmentCountAsync(preview, composer, Path.GetFileName(imagePath)).ConfigureAwait(False) <> 0 Then Throw New InvalidOperationException("Composer already contains an attachment. Remove it before starting.")
-        Await Me.ClearImageRequestDraftAsync(editor, token).ConfigureAwait(False)
+        If requireEmptyDraft Then
+            If Not String.IsNullOrWhiteSpace(Await editor.EvaluateAsync(Of String)("el => typeof el.value === 'string' ? el.value : (el.innerText || '')").ConfigureAwait(False)) Then Throw New InvalidOperationException("Composer already contains text. The follow-up was not sent.")
+        Else
+            Await Me.ClearImageRequestDraftAsync(editor, token).ConfigureAwait(False)
+        End If
         token.ThrowIfCancellationRequested()
         ' Follow the sequence captured by Codegen in the user's Spanish Gemini UI.
         Me._report("Checking attachment controls.")
@@ -1158,18 +1178,19 @@ Friend Class ChatbotWebClient
 
     ''' <summary>Submits the prepared composer after checking its readiness.</summary>
     ''' <param name="token">The cancellation token for the operation.</param>
-    ''' <param name="followUp">Whether this submission is a follow-up rather than an initial image request.</param>
+    ''' <param name="textOnlyFollowUp">Whether this submission is a follow-up without an attachment.</param>
+    ''' <param name="expectedImagePath">The original path for a follow-up with an attachment; enables a final Gemini preview check.</param>
     ''' <returns>A task that represents completion of the asynchronous operation.</returns>
     '''
     ''' <exception cref="InvalidOperationException">The prepared attachment or composer is no longer ready for submission.</exception>
     ''' <exception cref="OperationCanceledException">Cancellation has been requested.</exception>
-    Public Async Function SendAsync(token As CancellationToken, Optional followUp As Boolean = False) As Task
+    Public Async Function SendAsync(token As CancellationToken, Optional textOnlyFollowUp As Boolean = False, Optional expectedImagePath As String = Nothing) As Task
         Await Me.CheckVerificationAsync().ConfigureAwait(False)
         token.ThrowIfCancellationRequested()
         Dim send As ILocator = Await Me.UniqueAsync(Me._page.Locator(Me._settings.SendSelector), "Send button").ConfigureAwait(False)
         Await Assertions.Expect(send).ToBeEnabledAsync(New LocatorAssertionsToBeEnabledOptions With {.Timeout = AppSettings.Milliseconds(Me._settings.SendEnabledTimeoutSeconds)}).ConfigureAwait(False)
         token.ThrowIfCancellationRequested()
-        If followUp Then
+        If textOnlyFollowUp Then
             ' No attachment is involved. Only recheck composer and response identity.
             If Me._settings.Provider = ChatProvider.ChatGPT Then
                 Await Me.WaitForChatGPTComposerAsync(requireUpload:=False, token:=token).ConfigureAwait(False)
@@ -1189,6 +1210,11 @@ Friend Class ChatbotWebClient
                 Throw New InvalidOperationException("ChatGPT attachment readiness changed before submission. No request was sent.")
             End If
             Me._chatGPTPreparedFileName = ""
+        ElseIf Not String.IsNullOrEmpty(expectedImagePath) Then
+            Dim preview As ILocator = Me._page.Locator(Me._settings.AttachmentPreviewSelector)
+            If Not String.Equals(Await Me.AttachmentReadinessAsync(preview, Nothing, Path.GetFileName(expectedImagePath), requireSend:=True).ConfigureAwait(False), "ready", StringComparison.Ordinal) Then
+                Throw New InvalidOperationException("Gemini follow-up attachment is no longer ready. No follow-up was sent.")
+            End If
         End If
         token.ThrowIfCancellationRequested()
         Await send.ClickAsync().ConfigureAwait(False)

@@ -262,6 +262,9 @@ Public Class AppSettings
     ''' <summary>Gets or sets whether the follow-up setting is enabled.</summary>
     <Browsable(False)>
     Public Property FollowUpDraftEnabled As Boolean = False
+    ''' <summary>Gets or sets whether an eligible automatic follow-up includes the original source image.</summary>
+    <Browsable(False)>
+    Public Property FollowUpReattachImage As Boolean = False
     ''' <summary>Gets or sets the configured follow-up text.</summary>
     <Browsable(False)>
     Public Property ManualFollowUpDraft As String = ""
