@@ -63,6 +63,62 @@ Public NotInheritable Class HistorySelectionTests
                End Sub)
     End Sub
 
+    ''' <summary>Verifies that switching providers detaches a populated history before binding a shorter or empty history, without stale row indices or cross-provider selections.</summary>
+    ''' <param name="nextCount">The number of records in the incoming provider's history.</param>
+    <Theory>
+    <InlineData(0)>
+    <InlineData(3)>
+    Public Sub ProviderHistorySwitchDetachesSelectedRows(nextCount As Integer)
+        RunSta(Sub()
+                   Using form As New MainForm()
+                       form._grid.BindingContext = New BindingContext()
+                       ' Fail on a real binding error instead of opening the default modal dialog.
+                       AddHandler form._grid.DataError, Sub(sender As Object, e As DataGridViewDataErrorEventArgs) e.ThrowException = True
+                       Dim outgoing As New List(Of ImageJob)()
+                       For index As Integer = 0 To 129
+                           outgoing.Add(New ImageJob With {.FilePath = $"chatgpt-{index:D3}.png", .ConversationUrl = $"https://chatgpt.com/c/{index}"})
+                       Next
+                       form.SynchronizeHistoryRows(outgoing)
+                       Xunit.Assert.Equal(130, form._grid.Rows.Count)
+                       Dim oldBinding As BindingList(Of ImageJob) = Xunit.Assert.IsType(Of BindingList(Of ImageJob))(form._grid.DataSource)
+                       form._grid.CurrentCell = form._grid.Rows(120).Cells(0)
+                       form._grid.ClearSelection()
+                       form._grid.Rows(120).Selected = True
+                       Xunit.Assert.True(form._openChat.Enabled)
+                       form.SynchronizeHistoryRows(outgoing)
+                       Xunit.Assert.Same(oldBinding, form._grid.DataSource)
+                       Xunit.Assert.True(form._grid.Rows(120).Selected)
+
+                       form.ResetHistoryBinding()
+                       Xunit.Assert.Null(form._grid.DataSource)
+                       Xunit.Assert.Equal(0, form._grid.Rows.Count)
+                       Xunit.Assert.Equal(0, form._grid.SelectedRows.Count)
+                       Xunit.Assert.Equal(130, oldBinding.Count)
+                       Xunit.Assert.Equal(130, outgoing.Count)
+                       Xunit.Assert.False(form._openChat.Enabled)
+                       AssertActionState(form, False)
+                       Xunit.Assert.Equal("No image selected.", form._historyPreview.AccessibleDescription)
+
+                       Dim incoming As New List(Of ImageJob)()
+                       For index As Integer = 0 To nextCount - 1
+                           incoming.Add(New ImageJob With {.FilePath = $"gemini-{index:D3}.png"})
+                       Next
+                       form.SynchronizeHistoryRows(incoming)
+                       Xunit.Assert.Equal(nextCount, form._grid.Rows.Count)
+                       Xunit.Assert.Equal(0, form._grid.SelectedRows.Count)
+                       For index As Integer = 0 To nextCount - 1
+                           Xunit.Assert.Same(incoming(index), form._grid.Rows(index).DataBoundItem)
+                       Next
+                       Xunit.Assert.False(form._openChat.Enabled)
+                       form.ResetHistoryBinding()
+                       form.SynchronizeHistoryRows(outgoing)
+                       Xunit.Assert.Equal(130, form._grid.Rows.Count)
+                       Xunit.Assert.Equal(0, form._grid.SelectedRows.Count)
+                       Xunit.Assert.Equal(130, oldBinding.Count)
+                   End Using
+               End Sub)
+    End Sub
+
     ''' <summary>Enables conversation opening only for selected rows with actual registered provider URLs.</summary>
     <Fact>
     Public Sub ConversationActionsUseDistinctSelectedUrls()

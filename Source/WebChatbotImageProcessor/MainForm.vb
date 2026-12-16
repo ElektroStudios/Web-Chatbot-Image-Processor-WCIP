@@ -38,8 +38,6 @@ Partial Public Class MainForm
     Private _sortProperty As String = "FileName"
     ''' <summary>Indicates whether the history sort order is descending.</summary>
     Private _sortDescending As Boolean
-    ''' <summary>The ordered records currently represented by rows in the history grid.</summary>
-    Private _boundHistory As New List(Of ImageJob)
     ''' <summary>Maps history record keys to display versions so unchanged rows do not need to be rebuilt.</summary>
     Private _boundVersions As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
     ''' <summary>Debounces processing preview regeneration after a file or viewport change.</summary>
@@ -191,10 +189,7 @@ Partial Public Class MainForm
         Me._preview.AccessibleDescription = ""
         Me._fileLabel.Text = "No image selected."
         Me.SetPreviewImage(Nothing)
-        Me._boundHistory.Clear()
-        Me._boundVersions.Clear()
-        Me._grid.DataSource = Nothing
-        Me.UpdateHistoryPreview()
+        Me.ResetHistoryBinding()
         Me.ApplyProviderSettings()
         Me._status.Text = Me._provider.ToString() & " mode selected. Use Sign in (normal Chrome) if needed, then Open Chrome or Codegen."
         Me.Log(Me._status.Text)
@@ -1334,8 +1329,33 @@ Partial Public Class MainForm
         Return String.Join(ChrW(0).ToString(), job.Updated.ToString("O"), job.Status.ToString(), job.Attempts.ToString(), job.Detail, job.ConversationUrl, job.DownloadPath, job.MovedPath)
     End Function
 
-    ''' <summary>Synchronizes the history grid with the ordered history records while preserving selection and scroll state.</summary>
+    ''' <summary>Detaches the outgoing provider's history without mutating its bound collection or restoring its selection in another provider.</summary>
+    Friend Sub ResetHistoryBinding()
+        Me._refreshingHistory = True
+        Me._grid.SuspendLayout()
+        Try
+            ' A BindingList wraps the supplied List; clearing that List directly
+            ' bypasses ListChanged and leaves the grid's row indices out of sync.
+            Me._grid.DataSource = Nothing
+            Me._boundVersions.Clear()
+        Finally
+            Me._grid.ResumeLayout(True)
+            Me._refreshingHistory = False
+        End Try
+        Me.UpdateHistoryActions()
+        Me.UpdateHistoryPreview()
+    End Sub
+
+    ''' <summary>Refreshes the displayed records from the active provider's committed history.</summary>
     Private Sub RefreshHistoryRows()
+        Me.SynchronizeHistoryRows(Me._history.Jobs)
+    End Sub
+
+    ''' <summary>Synchronizes an independent snapshot of the history records while preserving selection and scroll state within the same provider.</summary>
+    ''' <param name="records">The committed history records to display.</param>
+    ''' <exception cref="ArgumentNullException"><paramref name="records"/> is Nothing.</exception>
+    Friend Sub SynchronizeHistoryRows(records As IEnumerable(Of ImageJob))
+        ArgumentNullException.ThrowIfNull(records)
         If Me._refreshingHistory Then Return
         Dim selected As New HashSet(Of String)(Me.SelectedJobs().Select(Function(j As ImageJob) JobKey(j)), StringComparer.OrdinalIgnoreCase)
         Dim currentKey As String = JobKey(Me.CurrentHistoryJob())
@@ -1345,25 +1365,22 @@ Partial Public Class MainForm
         Dim firstKey As String = If(oldFirst >= 0 AndAlso oldFirst < Me._grid.Rows.Count, JobKey(TryCast(Me._grid.Rows(oldFirst).DataBoundItem, ImageJob)), "")
         Dim currentWasVisible As Boolean = oldCurrentIndex >= 0 AndAlso Me._grid.Rows(oldCurrentIndex).Displayed
         Dim oldOffset As Integer = Me._grid.HorizontalScrollingOffset
-        Dim jobs As List(Of ImageJob) = Me._history.Jobs.ToList()
+        Dim jobs As List(Of ImageJob) = records.ToList()
         jobs.Sort(AddressOf Me.CompareHistoryJobs)
         Me._refreshingHistory = True
         Me._grid.SuspendLayout()
         Try
             ' Rebind only when order or membership changes. Otherwise repaint updated values.
-            If jobs.Count = Me._boundHistory.Count AndAlso jobs.SequenceEqual(Me._boundHistory) Then
-                Dim binding As BindingList(Of ImageJob) = TryCast(Me._grid.DataSource, BindingList(Of ImageJob))
-                If binding IsNot Nothing Then
-                    For index As Integer = 0 To binding.Count - 1
-                        Dim key As String = JobKey(binding(index))
-                        Dim version As String = Nothing
-                        If Not Me._boundVersions.TryGetValue(key, version) OrElse version <> HistoryVersion(binding(index)) Then binding.ResetItem(index)
-                    Next
-                End If
+            Dim binding As BindingList(Of ImageJob) = TryCast(Me._grid.DataSource, BindingList(Of ImageJob))
+            If binding IsNot Nothing AndAlso jobs.Count = binding.Count AndAlso jobs.SequenceEqual(binding) Then
+                For index As Integer = 0 To binding.Count - 1
+                    Dim key As String = JobKey(binding(index))
+                    Dim version As String = Nothing
+                    If Not Me._boundVersions.TryGetValue(key, version) OrElse version <> HistoryVersion(binding(index)) Then binding.ResetItem(index)
+                Next
                 Me._grid.Invalidate()
             Else
                 Me._grid.DataSource = New BindingList(Of ImageJob)(jobs)
-                Me._boundHistory = jobs
                 Dim currentIndex As Integer = -1
                 Dim firstIndex As Integer = -1
                 For Each row As DataGridViewRow In Me._grid.Rows
