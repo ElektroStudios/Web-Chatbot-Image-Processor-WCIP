@@ -4,7 +4,9 @@ Option Infer Off
 
 Imports System.Collections.Generic
 Imports System.IO
+
 Imports WebChatbotImageProcessor
+
 Imports Xunit
 
 ''' <summary>Verifies that the reported access-failure response is classified as a recoverable response failure rather than a refusal or quota.</summary>
@@ -57,7 +59,7 @@ Public NotInheritable Class ContentAccessFailureTests
     ''' <param name="message">The assistant response to classify.</param>
     ''' <param name="expected">Whether the response is the recognized capability failure.</param>
     <Theory>
-    <InlineData("No puedo ayudarte por que solo soy un modelo de lenguaje y no lo entiendo", True)>
+    <InlineData("No puedo ayudarte por que solo soy un modelo de lenguage y no lo entiendo", True)> ' Yes, Google Translate misinterpreted "lenguaje" as "lenguage" in the original Spanish message.
     <InlineData("No puedo ayudarte porque sólo soy un modelo de lenguaje y no lo entiendo.", True)>
     <InlineData("LO SIENTO, NO PUEDO AYUDARTE PORQUE SOY SOLO UN MODELO DE LENGUAJE Y NO LO COMPRENDO.", True)>
     <InlineData("I can't help you because I'm just a language model and I don't understand it.", True)>
