@@ -615,6 +615,8 @@ Namespace Theming
         Private Const MaximumLogCharacters As Integer = 300000
         ''' <summary>Number of oldest characters removed when the visible log exceeds its retention limit.</summary>
         Private Const LogTrimCharacters As Integer = 100000
+        ''' <summary>Indicates that automatic scrolling has been requested but the log has not yet been visible.</summary>
+        Private _activityScrollPending As Boolean
 
         ''' <summary>Sends a native Rich Edit message with a point structure passed by reference.</summary>
         ''' <param name="hwnd">The Rich Edit window handle.</param>
@@ -648,6 +650,25 @@ Namespace Theming
         ''' <param name="position">The requested scroll position in pixels.</param>
         Private Sub RestoreScrollPosition(position As Point)
             SendScrollMessage(Me.Handle, EmSetScrollPos, IntPtr.Zero, position)
+        End Sub
+
+        ''' <summary>Requests a scroll to the latest activity message, deferring it while the control is hidden.</summary>
+        Friend Sub RequestActivityScroll()
+            Me._activityScrollPending = True
+            Me.RestorePendingActivityScroll()
+        End Sub
+
+        ''' <summary>Fulfills a pending activity scroll without changing the selection or viewport when no scroll is pending.</summary>
+        Friend Sub RestorePendingActivityScroll()
+            If Not Me._activityScrollPending OrElse Not Me.Visible OrElse Not Me.IsHandleCreated OrElse Me.IsDisposed OrElse Me.Disposing Then Return
+            Me.Select(Me.TextLength, 0)
+            Me.ScrollToCaret()
+            Me._activityScrollPending = False
+        End Sub
+
+        ''' <summary>Discards a deferred activity scroll when automatic scrolling is disabled or the log is cleared.</summary>
+        Friend Sub CancelPendingActivityScroll()
+            Me._activityScrollPending = False
         End Sub
 
         ''' <summary>Appends a colored activity message, retaining the current selection and viewport when automatic scrolling is disabled.</summary>
@@ -695,8 +716,9 @@ Namespace Theming
                 Me.SelectionBackColor = Me.BackColor
                 Me.SelectionColor = defaultColor
                 If autoScroll Then
-                    If Me.Visible Then Me.ScrollToCaret()
+                    Me.RequestActivityScroll()
                 Else
+                    Me.CancelPendingActivityScroll()
                     Dim restoredStart As Integer = Math.Clamp(savedStart - removed, 0, Me.TextLength)
                     Dim restoredEnd As Integer = Math.Clamp(savedEnd - removed, restoredStart, Me.TextLength)
                     Me.Select(restoredStart, restoredEnd - restoredStart)
@@ -796,7 +818,7 @@ Namespace Theming
         Public Function ForMessage(message As String) As Color
             Dim value As String = If(message, "").TrimStart()
             If Regex.IsMatch(value, "^(?:ERROR|FAILED|NEEDSREVIEW|TIMEDOUT|DOWNLOADFAILED)\b|^Manual download failed\b|^Chrome startup technical details\b|^Chrome close:", RegexOptions.IgnoreCase, Regex.InfiniteMatchTimeout) Then Return DarkTheme.Red
-            If Regex.IsMatch(value, "^(?:WARNING|QUOTA(?:EXCEEDED)?|REJECTED|SKIPPED|TEMPORARYERROR|RETRYING|MOVEPENDING)\b|^Stop requested\b|^Operation cancelled\b", RegexOptions.IgnoreCase, Regex.InfiniteMatchTimeout) Then Return DarkTheme.Amber
+            If Regex.IsMatch(value, "^(?:WARNING|QUOTA(?:EXCEEDED)?|REJECTED|SKIPPED|TEMPORARYERROR|RETRY(?:ING)?|MOVEPENDING)\b|^Stop requested\b|^Operation cancelled\b", RegexOptions.IgnoreCase, Regex.InfiniteMatchTimeout) Then Return DarkTheme.Amber
             If Regex.IsMatch(value, "^(?:COMPLETED|GENERATED|DOWNLOADED)\b|^Manual download saved\b|^Moved original\b", RegexOptions.IgnoreCase, Regex.InfiniteMatchTimeout) Then Return DarkTheme.Green
             Return DarkTheme.TextColor
         End Function

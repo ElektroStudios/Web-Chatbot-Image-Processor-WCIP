@@ -92,12 +92,8 @@ Partial Public Class MainForm
         If revision <> Me._tabFocusRevision Then Return
         Try
             If Me._closing OrElse Me.IsDisposed OrElse Me._switchingProvider OrElse Me.tabs.SelectedTab IsNot page Then Return
-            ' Hidden log updates cannot scroll the native Rich Edit viewport. Catch up
-            ' after Processing is visible, independently of keyboard focus.
-            If page Is Me.queueTab AndAlso Me._logAutoScroll.Checked AndAlso Me._log.Visible AndAlso Me._log.IsHandleCreated Then
-                Me._log.Select(Me._log.TextLength, 0)
-                Me._log.ScrollToCaret()
-            End If
+            ' Catch up only when new activity has requested scrolling while hidden.
+            If page Is Me.queueTab AndAlso Me._logAutoScroll.Checked Then Me._log.RestorePendingActivityScroll()
             ' A global button (including Change mode) may have acquired focus in
             ' the meantime. Never steal focus from outside the tab control.
             If Not Me.tabs.ContainsFocus Then Return

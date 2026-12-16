@@ -1284,6 +1284,7 @@ Partial Public Class MainForm
             Me._queueLayout.ResumeLayout(True)
         End Try
         DirectCast(Me._queueLayout, DarkReviewLayout).RepaintChildren()
+        If Not Me._logHidden AndAlso Me._logAutoScroll.Checked Then Me._log.RestorePendingActivityScroll()
         Me.SchedulePreviewRefresh()
     End Sub
 
@@ -1831,13 +1832,15 @@ Partial Public Class MainForm
     ''' <param name="e">The event data.</param>
     Private Sub LogAutoScrollChanged(sender As Object, e As EventArgs)
         If Me._logAutoScroll.Checked Then
-            Me._log.Select(Me._log.TextLength, 0)
-            If Me._log.Visible Then Me._log.ScrollToCaret()
+            Me._log.RequestActivityScroll()
+        Else
+            Me._log.CancelPendingActivityScroll()
         End If
     End Sub
 
     ''' <summary>Clears the visible activity log without removing persistent diagnostics or interrupting processing.</summary>
     Private Sub ClearActivityLog()
+        Me._log.CancelPendingActivityScroll()
         Me._log.Clear()
     End Sub
 
