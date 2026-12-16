@@ -5,7 +5,7 @@
 - Preserve the repository's existing Markdown/HTML style, badges, sections, images, attribution, funding links, legal notices and relative paths. For new projects derived from this template, use the supplied README structure as a starting point: Introduction, Motivation, Screenshots, Videos, Features, Limitations, Requirements, Getting Started, Change Log, Credits, Contributing, Beyond Contribution and Disclaimer. Keep the sections that apply to the real project.
 - Replace template placeholders with verified project facts when initializing. Do not invent screenshots, download links, releases, compatibility, benchmarks, dependencies or features. Remove or mark unused example sections rather than presenting them as finished documentation. Use actual repository names in links and badges.
 - Update affected user-visible descriptions, examples, options, limitations, requirements and configuration when code behavior changes. Verify changed relative links with their exact case; do not silently change existing legal/ownership/funding information.
-- Keep code and repository documentation in English by default. Write accurate, useful descriptions of the user-visible result, not a transcript of implementation work.
+- Keep code and repository documentation in English by default. Introduce the practical problem, user workflow and remote AI processing before architecture; describe user-visible results, not implementation transcripts.
 
 ## 2. Changelog and versions
 
@@ -44,9 +44,9 @@ Initial Release.
 - Use real build outputs and documented artifact locations. Verify dependencies, runtime prerequisites, architecture, resources, installer metadata, licenses and intended package contents. Do not claim a working installer or binary if it was not produced and checked.
 - Keep source delivery distinct from distributable binaries. Do not bundle build caches, private data, machine-specific paths or unrelated files. Follow [delivery-and-git.md](delivery-and-git.md).
 
-## 4. WCIP release invariants
+## 5. WCIP release invariants
 
 - Keep all README badges, Screenshots section, credits, support links and license notice. Use the actual WCIP repo URL and matching Sonar key; keep screenshots as marked placeholders until real images are supplied. Keep the README concise and focused on the user workflow.
-- The initial release is version 1.0; the changelog entry is `Initial Release.`. Do not increment version metadata or invent release notes without authorization.
+- Treat v1.0 (`Initial Release.`) as historical; discover the current version from actual metadata.
 - AppVeyor runs each native command in CMD with independent exit-code propagation. Do not use a directory stack across separate commands or route harmless native stderr through Windows PowerShell 5.1 with Stop. Use `ZipFile.CreateFromDirectory` with includeBaseDirectory=False or a verified single 7-Zip invocation; test archive integrity and check that `WebChatbotImageProcessor.exe`, `Prompt.txt`, LICENSE and `.playwright` are present. Package only the published app, not test outputs, other platform binaries, browser profiles or user history.
 - The Sonar scanner uses the exact WCIP project key, organization, source and test exclusions. Keep build and test stages running when the token is unavailable. Do not claim a Quality Gate passed until the service reports it.

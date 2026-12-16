@@ -61,7 +61,7 @@ Option Infer Off
 
 ### Loops
 
-- Loops over `GetFiles`/`GetDirectories`/`EnumerateFiles`/`EnumerateDirectories`, and other long-running loops in Windows desktop code, call `Thread.CurrentThread.Join(0)` inside the loop as the owner's established convention for mitigating `ContextSwitchDeadlock` in STA code. Preserve this pattern where applicable.
+- Loops over `GetFiles`/`GetDirectories`/`EnumerateFiles`/`EnumerateDirectories`, and other long-running loops in Windows desktop code, call `Thread.CurrentThread.Join(0)` inside the loop as the owner's established convention for mitigating `ContextSwitchDeadlock` in STA code. Preserve this pattern where applicable, except for WCIP production async operations (section 8).
 - `Join(0)` is not a general deadlock cure, asynchronous yield or replacement for background work. On STA it can pump COM and SendMessage traffic, so assess reentrancy, locks and partially-mutated state before using it. In contexts where pumping is unsafe or irrelevant (e.g. non-STA compute loops, non-Windows projects, or synchronization-critical sections), use the appropriate safe design and disclose the justified exception. Do not add `Application.DoEvents()` as a substitute.
 - Avoid recursion for potentially unbounded traversal: prefer an explicit stack/queue. Avoid LINQ and avoidable allocations in hot paths; prefer explicit typed loops. Do not claim performance gains without evidence.
 
