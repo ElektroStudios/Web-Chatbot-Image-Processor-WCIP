@@ -304,13 +304,13 @@ Public Class AppSettings
     Public Property WindowCheckTimeoutSeconds As Integer = 5
     ''' <summary>Maximum time to confirm an empty new conversation (ChatGPT also waits for its composer to become ready). Seconds.</summary>
     <Category("Timing"), Description("Maximum time to confirm an empty new conversation (ChatGPT also waits for its composer to become ready). Seconds."), DisplayName("New Conversation Timeout (seconds)")>
-    Public Property NewConversationTimeoutSeconds As Integer = 15
+    Public Property NewConversationTimeoutSeconds As Integer = 60
     ''' <summary>Maximum time per attempt to find the upload action. Seconds.</summary>
     <Category("Timing"), Description("Maximum time per attempt to find the upload action. Seconds."), DisplayName("Upload Menu Timeout (seconds)")>
-    Public Property UploadMenuTimeoutSeconds As Integer = 5
+    Public Property UploadMenuTimeoutSeconds As Integer = 10
     ''' <summary>Maximum time for the file chooser to open. Seconds.</summary>
     <Category("Timing"), Description("Maximum time for the file chooser to open. Seconds."), DisplayName("File Chooser Timeout (seconds)")>
-    Public Property FileChooserTimeoutSeconds As Integer = 15
+    Public Property FileChooserTimeoutSeconds As Integer = 20
     ''' <summary>Maximum time for Playwright to attach the local file. Seconds.</summary>
     <Category("Timing"), Description("Maximum time for Playwright to attach the local file. Seconds."), DisplayName("File Upload Timeout (seconds)")>
     Public Property FileUploadTimeoutSeconds As Integer = 30
@@ -322,7 +322,7 @@ Public Class AppSettings
     Public Property SendEnabledTimeoutSeconds As Integer = 30
     ''' <summary>Maximum time to locate the full-size download button. Seconds.</summary>
     <Category("Timing"), Description("Maximum time to locate the full-size download button. Seconds."), DisplayName("Download Button Timeout (seconds)")>
-    Public Property DownloadButtonTimeoutSeconds As Integer = 10
+    Public Property DownloadButtonTimeoutSeconds As Integer = 20
     ''' <summary>Maximum time for the download event to begin. Seconds.</summary>
     <Category("Timing"), Description("Maximum time for the download event to begin. Seconds."), DisplayName("Download Start Timeout (seconds)")>
     Public Property DownloadStartTimeoutSeconds As Integer = 120

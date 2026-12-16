@@ -584,11 +584,11 @@ Friend Class ChatbotWebClient
             token.ThrowIfCancellationRequested()
             Me.CheckAuthenticationRejected()
             If isChatGPT Then Await Me.CheckVerificationAsync().ConfigureAwait(False)
-            Dim emptyHome As Boolean = Me._settings.IsProviderUrl(Me._page.Url) AndAlso String.Equals(New Uri(Me._page.Url).AbsolutePath.TrimEnd("/"c), New Uri(Me._settings.HomeUrl).AbsolutePath.TrimEnd("/"c), StringComparison.OrdinalIgnoreCase) AndAlso
-               Await Me._page.Locator(Me._settings.UserTurnSelector).CountAsync().ConfigureAwait(False) = 0 AndAlso
-               Await Me._page.Locator(Me._settings.ResponseSelector).CountAsync().ConfigureAwait(False) = 0 AndAlso
-               (Not isChatGPT OrElse Await Me._page.Locator("[data-turn-key]").CountAsync().ConfigureAwait(False) = 0)
             If isChatGPT Then
+                Dim emptyHome As Boolean = Me._settings.IsProviderUrl(Me._page.Url) AndAlso String.Equals(New Uri(Me._page.Url).AbsolutePath.TrimEnd("/"c), New Uri(Me._settings.HomeUrl).AbsolutePath.TrimEnd("/"c), StringComparison.OrdinalIgnoreCase) AndAlso
+                   Await Me._page.Locator(Me._settings.UserTurnSelector).CountAsync().ConfigureAwait(False) = 0 AndAlso
+                   Await Me._page.Locator(Me._settings.ResponseSelector).CountAsync().ConfigureAwait(False) = 0 AndAlso
+                   Await Me._page.Locator("[data-turn-key]").CountAsync().ConfigureAwait(False) = 0
                 Dim state As String = "waiting for empty conversation"
                 If emptyHome Then
                     Dim editor As ILocator = Me.ChatGPTEditorLocator()
@@ -608,14 +608,21 @@ Friend Class ChatbotWebClient
                 Else
                     stable.Reset()
                 End If
-            ElseIf emptyHome AndAlso Await VisibleAsync(Me._page.Locator(Me._settings.EditorSelector)).ConfigureAwait(False) Then
-                fresh = True
-                Exit While
+            Else
+                Dim state As String = Await Me.GeminiConversationReadinessAsync().ConfigureAwait(False)
+                If state <> lastState Then
+                    Me._report("Gemini new conversation: " & state)
+                    lastState = state
+                End If
+                If state = "ready" Then
+                    fresh = True
+                    Exit While
+                End If
             End If
             Await Task.Delay(Me._settings.ConversationPollMilliseconds, token).ConfigureAwait(False)
         End While
         If Not fresh Then
-            Dim detail As String = If(isChatGPT, " Last state: " & lastState & ".", "")
+            Dim detail As String = If(String.IsNullOrEmpty(lastState), "", " Last state: " & lastState & ".")
             Throw New InvalidOperationException("Could not confirm an empty new conversation. No image was submitted." & detail)
         End If
         token.ThrowIfCancellationRequested()
@@ -633,6 +640,44 @@ Friend Class ChatbotWebClient
         Me._geminiDownloadUserCount = -1
         Me._geminiDownloadResponseId = ""
         Me._report("New conversation opened.")
+    End Function
+
+
+    ''' <summary>Reports why Gemini has not yet exposed an empty new conversation with a unique visible prompt editor.</summary>
+    ''' <returns>A task whose result describes the current conversation readiness state.</returns>
+    Private Async Function GeminiConversationReadinessAsync() As Task(Of String)
+        Dim currentUrl As String = Me._page.Url
+        Dim uri As Uri = Nothing
+        If Not Me._settings.IsProviderUrl(currentUrl) Then
+            If Uri.TryCreate(currentUrl, UriKind.Absolute, uri) AndAlso
+               String.Equals(uri.Host, "accounts.google.com", StringComparison.OrdinalIgnoreCase) Then
+                Return "Google sign-in page detected; use Sign in (normal Chrome)"
+            End If
+            Return "waiting for navigation to the Gemini page"
+        End If
+        If Not String.Equals(New Uri(currentUrl).AbsolutePath.TrimEnd("/"c), New Uri(Me._settings.HomeUrl).AbsolutePath.TrimEnd("/"c), StringComparison.OrdinalIgnoreCase) Then
+            Return "waiting for navigation to the new conversation URL"
+        End If
+
+        Dim userCount As Integer = Await Me._page.Locator(Me._settings.UserTurnSelector).CountAsync().ConfigureAwait(False)
+        Dim responseCount As Integer = Await Me._page.Locator(Me._settings.ResponseSelector).CountAsync().ConfigureAwait(False)
+        If userCount <> 0 OrElse responseCount <> 0 Then
+            Return $"waiting for empty conversation (user turns: {userCount}; assistant responses: {responseCount})"
+        End If
+
+        Dim editor As ILocator = Me._page.Locator(Me._settings.EditorSelector)
+        Dim editorCount As Integer = Await editor.CountAsync().ConfigureAwait(False)
+        If editorCount = 1 AndAlso Await VisibleAsync(editor).ConfigureAwait(False) Then Return "ready"
+        If editorCount > 1 Then Return $"prompt editor selector is ambiguous ({editorCount} matches); check Settings"
+
+        Dim state As String = If(editorCount = 0, "waiting for prompt editor (no selector matches)", "waiting for prompt editor to become visible")
+        ' A guest banner is a diagnostic hint, not proof that sign-in is required.
+        ' Do not stop a page that may still be loading or permit guest access.
+        Dim signInNotice As ILocator = Me._page.GetByText(New Regex("^(?:Inicia sesi[oó]n para guardar (?:la|tu) actividad|Sign in to save (?:your )?activity)$", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)))
+        If Await VisibleAsync(signInNotice).ConfigureAwait(False) Then
+            state &= "; Gemini displays a sign-in notice; check Sign in (normal Chrome)"
+        End If
+        Return state
     End Function
 
 
