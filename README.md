@@ -103,7 +103,7 @@ _These screenshots may show an earlier version of the application._
 
 _These demos may show an earlier version of the application._
 
-##### History navigation
+#### History navigation
 
 ![screenshot](/Images/demo_history.gif)
 
