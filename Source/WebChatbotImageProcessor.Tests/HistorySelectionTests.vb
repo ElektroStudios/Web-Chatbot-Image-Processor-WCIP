@@ -147,8 +147,8 @@ Public NotInheritable Class HistorySelectionTests
                        form._grid.SelectAll()
                        Dim urls As List(Of String) = form.SelectedConversationUrls()
                        Xunit.Assert.Equal(2, urls.Count)
-                       Xunit.Assert.Contains(first, urls)
-                       Xunit.Assert.Contains(second, urls)
+                       Xunit.Assert.Contains(first, urls, StringComparer.OrdinalIgnoreCase)
+                       Xunit.Assert.Contains(second, urls, StringComparer.OrdinalIgnoreCase)
                        form._grid.ClearSelection()
                        Xunit.Assert.False(form._openChat.Enabled)
                        Xunit.Assert.Empty(form.SelectedConversationUrls())
@@ -316,7 +316,7 @@ Public NotInheritable Class HistorySelectionTests
                        Xunit.Assert.Equal(readingPosition, log.ReadScrollPosition())
                        Xunit.Assert.Equal(0, log.SelectionStart)
                        Xunit.Assert.Equal(selectedText, log.SelectedText)
-                       Xunit.Assert.Contains("New activity", log.Text)
+                       Xunit.Assert.Contains("New activity", log.Text, StringComparison.OrdinalIgnoreCase)
                        log.AppendActivityLine("Latest activity" & Environment.NewLine, Color.White, Color.White, True)
                        Xunit.Assert.Equal(log.TextLength, log.SelectionStart)
                        Xunit.Assert.Equal(0, log.SelectionLength)
@@ -391,6 +391,81 @@ Public NotInheritable Class HistorySelectionTests
             Next
             Xunit.Assert.True(hasAntialiasedEdge, "Downsampling must preserve a smooth alpha edge.")
         End Using
+    End Sub
+
+    ''' <summary>Preserves the processing context menu target while the original is moved and the queue displays another image.</summary>
+    <Fact>
+    Public Sub ProcessingMenuPreservesCapturedJobAcrossQueueAdvance()
+        TestWorkspace.Run(Sub(root As String)
+                              RunSta(Sub()
+                                         Dim source As String = Path.Combine(root, "original.png")
+                                         Dim moved As String = Path.Combine(root, "archived.png")
+                                         Dim nextPath As String = Path.Combine(root, "next.png")
+                                         Using bitmap As New Bitmap(8, 8)
+                                             bitmap.Save(source, ImageFormat.Png)
+                                             bitmap.Save(nextPath, ImageFormat.Png)
+                                         End Using
+                                         Using form As New MainForm()
+                                             Dim first As New ImageJob With {.FilePath = source, .ContentHash = "first-fingerprint"}
+                                             Dim second As New ImageJob With {.FilePath = nextPath, .ContentHash = "second-fingerprint"}
+                                             form._grid.BindingContext = New BindingContext()
+                                             form.SynchronizeHistoryRows({first, second})
+                                             form.ShowProcessingPreview(first)
+                                             form._preview.Image = New Bitmap(8, 8)
+                                             form.CaptureProcessingPreviewMenu()
+                                             Xunit.Assert.True(form.previewViewHistory.Enabled)
+                                             Xunit.Assert.True(form.previewEdit.Enabled)
+                                             Xunit.Assert.Equal(source, form.CapturedProcessingImagePath())
+                                             File.Move(source, moved)
+                                             Dim committed As ImageJob = first.Copy()
+                                             committed.MovedPath = moved
+                                             committed.Status = JobStatus.Completed
+                                             form.SynchronizeHistoryRows({committed, second})
+                                             ' A new file at the original path must not replace the archived original.
+                                             File.Copy(nextPath, source)
+                                             form.ShowProcessingPreview(second)
+                                             form._preview.Image = New Bitmap(8, 8)
+                                             Xunit.Assert.Equal(moved, form.CapturedProcessingImagePath())
+                                             Xunit.Assert.True(form.SelectCapturedProcessingHistory())
+                                             Xunit.Assert.Same(form.historyTab, form.tabs.SelectedTab)
+                                             Xunit.Assert.Equal(1, form._grid.SelectedRows.Count)
+                                             Xunit.Assert.Same(committed, form._grid.SelectedRows(0).DataBoundItem)
+                                             form.ResetHistoryBinding()
+                                             form.SynchronizeHistoryRows({committed})
+                                             Xunit.Assert.False(form.SelectCapturedProcessingHistory())
+                                             Xunit.Assert.Equal("", form.CapturedProcessingImagePath())
+                                         End Using
+                                     End Sub)
+                          End Sub)
+    End Sub
+
+    ''' <summary>Checks CSV selection order, column order, headings, embedded quotes and line breaks without changing the clipboard.</summary>
+    <Fact>
+    Public Sub SelectedHistoryCsvPreservesDisplayedTextAndSelection()
+        RunSta(Sub()
+                   Using form As New MainForm()
+                       form._grid.BindingContext = New BindingContext()
+                       Dim first As New ImageJob With {.FilePath = "a.png", .Detail = "Quoted, ""message""" & vbCrLf & "next line"}
+                       Dim second As New ImageJob With {.FilePath = "b.png", .Detail = "Unselected"}
+                       Dim third As New ImageJob With {.FilePath = "c.png", .Detail = ""}
+                       form.SynchronizeHistoryRows({third, second, first})
+                       For Each column As DataGridViewColumn In form._grid.Columns
+                           column.Visible = column.DataPropertyName = "FileName" OrElse column.DataPropertyName = "Detail"
+                       Next
+                       form._grid.Columns("Detail").DisplayIndex = 0
+                       form._grid.Columns("FileName").DisplayIndex = 1
+                       form._grid.ClearSelection()
+                       Xunit.Assert.Equal("", form.BuildSelectedHistoryCsv())
+                       form._grid.Rows(2).Selected = True
+                       form._grid.Rows(0).Selected = True
+                       Dim quote As String = ChrW(34).ToString()
+                       Dim expected As String = quote & "Details" & quote & "," & quote & "File" & quote & vbCrLf &
+                           quote & "Quoted, " & quote & quote & "message" & quote & quote & vbCrLf & "next line" & quote & "," & quote & "a.png" & quote & vbCrLf &
+                           quote & quote & "," & quote & "c.png" & quote
+                       Xunit.Assert.Equal(expected, form.BuildSelectedHistoryCsv())
+                       Xunit.Assert.Equal(2, form._grid.SelectedRows.Count)
+                   End Using
+               End Sub)
     End Sub
 
     ''' <summary>Checks the availability of the history actions against the expected selection state.</summary>

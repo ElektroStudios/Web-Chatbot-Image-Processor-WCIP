@@ -353,8 +353,8 @@ Public Class AppSettings
     ''' <summary>Consecutive observations allowed for an image download control to appear. </summary>
     <Category("Timing"), Description("Consecutive observations allowed for an image download control to appear. "), DisplayName("Download Grace Samples")>
     Public Property DownloadGraceSamples As Integer = 8
-    ''' <summary>Maximum combined retries per image after recognized temporary chatbot errors or response timeouts, excluding the initial attempt.</summary>
-    <Category("Queue"), Description("Shared retry limit per image for temporary chatbot errors and response timeouts. Zero disables these retries; exhausted jobs remain Failed and the queue advances."), DisplayName("Maximum temporary error retries")>
+    ''' <summary>Maximum combined retries per image after recoverable response failures, including timeouts and recognized chatbot capability errors, excluding the initial attempt.</summary>
+    <Category("Queue"), Description("Shared retry limit per image for temporary chatbot errors, recognized capability failures and response timeouts. Zero disables these retries; exhausted jobs remain Failed and the queue advances."), DisplayName("Maximum temporary error retries")>
     Public Property MaxTemporaryRetries As Integer = 2
     ''' <summary>Maximum attempts to open the upload menu before stopping. </summary>
     <Category("Timing"), Description("Maximum attempts to open the upload menu before stopping. "), DisplayName("Upload Menu Attempts")>
@@ -709,10 +709,15 @@ Friend Class HistoryStore
                 Const unverifiedTurnPrefix As String = "Completed ChatGPT turn without a generated image; the user turn could not be verified. Queue stopped. Response: "
                 If job.Detail.StartsWith(unverifiedTurnPrefix, StringComparison.Ordinal) Then
                     Dim responseText As String = ResponseClassifier.CleanChatGPTResponseBody(job.Detail.Substring(unverifiedTurnPrefix.Length))
-                    If Not String.IsNullOrWhiteSpace(responseText) AndAlso Not ResponseClassifier.IsQuota(responseText) AndAlso ResponseClassifier.IsRefusal(responseText) Then
-                        job.Status = JobStatus.Rejected
-                        job.Detail = responseText
-                        changed = True
+                    If Not String.IsNullOrWhiteSpace(responseText) AndAlso Not ResponseClassifier.IsQuota(responseText) Then
+                        If ResponseClassifier.IsTemporaryError(responseText) Then
+                            job.Detail = responseText
+                            changed = True
+                        ElseIf ResponseClassifier.IsRefusal(responseText) Then
+                            job.Status = JobStatus.Rejected
+                            job.Detail = responseText
+                            changed = True
+                        End If
                     End If
                 End If
             End If
@@ -722,7 +727,10 @@ Friend Class HistoryStore
                     "Full-size download button not found and no recognized refusal. Review the conversation. Response: "}
                     If Not job.Detail.StartsWith(prefix, StringComparison.Ordinal) Then Continue For
                     Dim responseText As String = ResponseClassifier.CleanResponseText(job.Detail.Substring(prefix.Length))
-                    If ResponseClassifier.IsContentUnavailable(responseText) AndAlso Not ResponseClassifier.IsQuota(responseText) Then
+                    If ResponseClassifier.IsTemporaryError(responseText) Then
+                        job.Detail = responseText
+                        changed = True
+                    ElseIf ResponseClassifier.IsContentUnavailable(responseText) AndAlso Not ResponseClassifier.IsQuota(responseText) Then
                         job.Status = JobStatus.Rejected
                         job.Detail = responseText
                         changed = True

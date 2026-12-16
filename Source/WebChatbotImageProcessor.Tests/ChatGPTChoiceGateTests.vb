@@ -127,8 +127,8 @@ Public NotInheritable Class ChatGPTChoiceGateTests
     Public Sub MatchesSeriesScope(label As String, expected As Boolean)
         Dim settings As AppSettings = AppSettings.Defaults(ChatProvider.ChatGPT)
         Dim selector As String = settings.ImageSeriesScopeSelector
-        Xunit.Assert.StartsWith("text=/", selector)
-        Xunit.Assert.EndsWith("/i", selector)
+        Xunit.Assert.StartsWith("text=/", selector, StringComparison.OrdinalIgnoreCase)
+        Xunit.Assert.EndsWith("/i", selector, StringComparison.OrdinalIgnoreCase)
         Dim pattern As String = selector.Substring(6, selector.Length - 8)
         Xunit.Assert.Equal(expected, Regex.IsMatch(label, pattern, RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))
     End Sub

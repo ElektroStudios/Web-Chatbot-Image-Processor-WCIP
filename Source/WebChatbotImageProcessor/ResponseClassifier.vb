@@ -35,8 +35,8 @@ Friend Module ResponseClassifier
         "\b(?:cannot|can\s*not|can't|couldn't|unable to|not able to|won't|not allowed to)\b.{0,100}\b(?:help|assist|creat\w*|generat\w*|edit\w*|modify|transform|fulfil\w*|comply|provide|process)\b",
         "\b(?:no puedo|no me es posible|no estoy autorizado|no est[aá] permitido)\b.{0,100}\b(?:ayudar|crear|generar|editar|modificar|transformar|cumplir|procesar)\b"
     }
-    ' A content access denial is not necessarily a transient service failure.
-    ' Even if the chatbot suggests trying again, do not automatically resubmit it.
+    ' Generic access denials retain their existing refusal handling. Only specific,
+    ' recognized capability failures are classified as retryable response errors.
     ''' <summary>Text patterns that identify unavailable or blocked generated content.</summary>
     Private ReadOnly ContentUnavailablePatterns As String() = {
         "\b(?:do(?:n't| not)|does(?:n't| not)|did(?:n't| not))\s+(?:seem\s+to\s+)?have\s+access\s+to\b.{0,80}\b(?:content|image|file|attachment)s?\b",
@@ -44,12 +44,37 @@ Friend Module ResponseClassifier
         "\b(?:no|lack(?:s|ing)?)\s+access\s+to\b.{0,80}\b(?:content|image|file|attachment)s?\b",
         "\b(?:no (?:parece que )?(?:tengo|tenga|tenemos|tengamos) acceso|no puedo acceder)\s+a\b.{0,80}\b(?:contenido|imagen|im[aá]genes|archivo|adjunto)s?\b"
     }
+    ''' <summary>Text patterns that identify the recognized content-access failure message.</summary>
+    Private ReadOnly ContentAccessFailurePatterns As String() = {
+        "\A\s*Normally I can help with things like this, but I do(?:n't| not) seem to have access to that content\. You can try again or ask me something else\.\s*\z"
+    }
+    ''' <summary>Text patterns that identify recognized English and Spanish language-model capability failures.</summary>
+    Private ReadOnly LanguageModelFailurePatterns As String() = {
+        "\A\s*(?:Lo siento[,.:]? )?No puedo ayudar(?:te|le)?(?: con (?:esto|eso|ello))? por\s*que (?:(?:s[oó]lo|solamente) soy|soy (?:s[oó]lo|solamente)) un modelo de lenguaje y no (?:(?:lo|la) )?(?:entiendo|comprendo)[.!]?\s*\z",
+        "\A\s*(?:(?:I(?:'m| am) )?sorry[,.:]? )?I (?:cannot|can not|can't) (?:help|assist)(?: you)?(?: with (?:this|that|it))? because I(?:'m| am) (?:just|only) a (?:large )?language model and (?:I )?(?:don't|do not) understand(?: (?:this|that|it))?[.!]?\s*\z"
+    }
     ''' <summary>Determines whether the response indicates unavailable input content.</summary>
     ''' <param name="value">The response or notification text to inspect.</param>
     ''' <returns>True if the text matches an unavailable-content pattern; otherwise, False.</returns>
     Public Function IsContentUnavailable(value As String) As Boolean
         Return HasPattern(value, ContentUnavailablePatterns)
     End Function
+    ''' <summary>Identifies the specific reported access-failure response without treating generic access denials as transient errors.</summary>
+    ''' <param name="value">The assistant response to classify.</param>
+    ''' <returns>True only for the recognized content-access failure message.</returns>
+    Friend Function IsContentAccessFailure(value As String) As Boolean
+        ' Match the entire known response, allowing only capitalization, whitespace and contraction variants.
+        ' A policy refusal or quota message with additional text must retain its existing classification.
+        Return HasPattern(value, ContentAccessFailurePatterns)
+    End Function
+
+    ''' <summary>Identifies the reported language-model capability failure in English or Spanish without matching policy refusals or ordinary explanations.</summary>
+    ''' <param name="value">The assistant response to classify.</param>
+    ''' <returns>True only for a complete recognized language-model capability failure message.</returns>
+    Friend Function IsLanguageModelFailure(value As String) As Boolean
+        Return HasPattern(value, LanguageModelFailurePatterns)
+    End Function
+
     ''' <summary>Text patterns that identify temporary or generic generation errors.</summary>
     Private ReadOnly ErrorPatterns As String() = {
         "\b(?:error|errors|exception|exceptions)\b",
@@ -59,7 +84,9 @@ Friend Module ResponseClassifier
     ''' <param name="value">The response or notification text to inspect.</param>
     ''' <returns>True if the text matches a temporary-error pattern; otherwise, False.</returns>
     Public Function IsTemporaryError(value As String) As Boolean
-        Return Not IsQuota(value) AndAlso Not IsRefusal(value) AndAlso HasPattern(value, ErrorPatterns)
+        If IsQuota(value) Then Return False
+        If IsContentAccessFailure(value) OrElse IsLanguageModelFailure(value) Then Return True
+        Return Not IsRefusal(value) AndAlso HasPattern(value, ErrorPatterns)
     End Function
     ''' <summary>Checks whether the supplied text matches any of the specified classification patterns.</summary>
     ''' <param name="value">The response or notification text to classify.</param>
@@ -130,10 +157,10 @@ Friend Module ResponseClassifier
     Public Function IsQuota(value As String) As Boolean
         Return HasPattern(value, QuotaPatterns)
     End Function
-    ''' <summary>Determines whether the text matches a refusal or unavailable-content message.</summary>
+    ''' <summary>Determines whether the text matches a refusal or an access denial rather than a recognized capability failure.</summary>
     ''' <param name="value">The response or notification text to inspect.</param>
     ''' <returns>True if a recognized refusal pattern matches; otherwise, False.</returns>
     Public Function IsRefusal(value As String) As Boolean
-        Return IsContentUnavailable(value) OrElse HasPattern(value, ExplicitRefusalPatterns) OrElse HasPattern(value, RefusalPatterns)
+        Return Not IsContentAccessFailure(value) AndAlso Not IsLanguageModelFailure(value) AndAlso (IsContentUnavailable(value) OrElse HasPattern(value, ExplicitRefusalPatterns) OrElse HasPattern(value, RefusalPatterns))
     End Function
 End Module

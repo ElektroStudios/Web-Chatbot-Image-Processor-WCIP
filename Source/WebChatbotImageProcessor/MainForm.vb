@@ -44,6 +44,12 @@ Partial Public Class MainForm
     Private ReadOnly _previewTimer As New System.Windows.Forms.Timer()
     ''' <summary>The source path associated with the current processing preview request.</summary>
     Private _previewPath As String = ""
+    ''' <summary>The history identity of the source currently assigned to the processing preview.</summary>
+    Private _previewJobKey As String = ""
+    ''' <summary>The provider captured when the processing preview context menu was opened.</summary>
+    Private _previewMenuProvider As ChatProvider
+    ''' <summary>The immutable history identity captured when the processing preview context menu was opened.</summary>
+    Private _previewMenuJobKey As String = ""
     ''' <summary>Identifies the latest processing preview request so obsolete worker results can be discarded.</summary>
     Private _previewRevision As Integer
     ''' <summary>The viewport dimensions used for the last processing preview request.</summary>
@@ -750,7 +756,7 @@ Partial Public Class MainForm
                         Return
                     End If
                 End If
-                Me.ShowPreview(job.FilePath)
+                Me.ShowProcessingPreview(job)
                 token.ThrowIfCancellationRequested()
                 If Not File.Exists(job.FilePath) Then
                     Me.SkipUnavailableSource(job, "Source file is missing or inaccessible. No request sent.")
@@ -1159,6 +1165,7 @@ Partial Public Class MainForm
                               Me._status.Text = "Resetting history database…"
                               Dim backup As String = Await Task.Run(Function() Me._history.Reset()).ConfigureAwait(True)
                               Me._currentJobs.Clear()
+                              Me._previewMenuJobKey = ""
                               Me.CancelPreview()
                               Me._previewPath = ""
                               Me._preview.AccessibleDescription = ""
@@ -1331,6 +1338,7 @@ Partial Public Class MainForm
 
     ''' <summary>Detaches the outgoing provider's history without mutating its bound collection or restoring its selection in another provider.</summary>
     Friend Sub ResetHistoryBinding()
+        Me._previewMenuJobKey = ""
         Me._refreshingHistory = True
         Me._grid.SuspendLayout()
         Try
@@ -1543,10 +1551,110 @@ Partial Public Class MainForm
         End If
     End Sub
 
+    ''' <summary>Finds the displayed history row for a stable source identity, independently of sorting or row index changes.</summary>
+    ''' <param name="key">The source path and content fingerprint key to locate.</param>
+    ''' <returns>The matching bound row, or Nothing if the record is no longer present.</returns>
+    Private Function FindHistoryRow(key As String) As DataGridViewRow
+        If String.IsNullOrEmpty(key) Then Return Nothing
+        For Each row As DataGridViewRow In Me._grid.Rows
+            If String.Equals(JobKey(TryCast(row.DataBoundItem, ImageJob)), key, StringComparison.OrdinalIgnoreCase) Then Return row
+        Next
+        Return Nothing
+    End Function
+
+    ''' <summary>Captures the displayed image identity before the context menu can remain open while the queue advances.</summary>
+    Friend Sub CaptureProcessingPreviewMenu()
+        Me._previewMenuProvider = Me._provider
+        Me._previewMenuJobKey = If(Me._preview.Image IsNot Nothing AndAlso Not String.IsNullOrEmpty(Me._previewPath), Me._previewJobKey, "")
+        Dim row As DataGridViewRow = Me.CapturedProcessingHistoryRow()
+        Me.previewViewHistory.Enabled = row IsNot Nothing
+        Me.previewEdit.Enabled = row IsNot Nothing AndAlso File.Exists(Me.CapturedProcessingImagePath())
+    End Sub
+
+    ''' <summary>Resolves the captured record in the active provider without substituting a newer processing image.</summary>
+    ''' <returns>The captured row, or Nothing when the provider or record is no longer available.</returns>
+    Private Function CapturedProcessingHistoryRow() As DataGridViewRow
+        If Me._closing OrElse Me._switchingProvider OrElse Me._refreshingHistory OrElse Me._previewMenuProvider <> Me._provider Then Return Nothing
+        Return Me.FindHistoryRow(Me._previewMenuJobKey)
+    End Function
+
+    ''' <summary>Resolves the captured original at activation time, including a file moved after the menu was opened.</summary>
+    ''' <returns>The existing original or moved path, or an empty string when the captured record or file is unavailable.</returns>
+    Friend Function CapturedProcessingImagePath() As String
+        Dim row As DataGridViewRow = Me.CapturedProcessingHistoryRow()
+        If row Is Nothing Then Return ""
+        Dim job As ImageJob = DirectCast(row.DataBoundItem, ImageJob)
+        ' A recorded move takes precedence over a new file at the former source path.
+        If Not String.IsNullOrEmpty(job.MovedPath) Then Return If(File.Exists(job.MovedPath), job.MovedPath, "")
+        Return If(File.Exists(job.FilePath), job.FilePath, "")
+    End Function
+
+    ''' <summary>Activates History and selects only the captured processing image record.</summary>
+    ''' <returns>True if the captured record was selected; otherwise, False.</returns>
+    Friend Function SelectCapturedProcessingHistory() As Boolean
+        Dim row As DataGridViewRow = Me.CapturedProcessingHistoryRow()
+        If row Is Nothing Then Return False
+        ' Restore the grid rather than a previously focused history toolbar button.
+        Me._lastTabControls(Me.historyTab) = Me._grid
+        Me.tabs.SelectedTab = Me.historyTab
+        Me._refreshingHistory = True
+        Try
+            Me._grid.CurrentCell = row.Cells(0)
+            Me._grid.ClearSelection()
+            row.Selected = True
+        Finally
+            Me._refreshingHistory = False
+        End Try
+        Me._grid.Focus()
+        Me.UpdateHistoryActions()
+        Me.UpdateHistoryPreview()
+        Return True
+    End Function
+
+    ''' <summary>Navigates to the captured history record or reports that it no longer exists.</summary>
+    ''' <exception cref="InvalidOperationException">The captured record is no longer available in the active provider.</exception>
+    Private Sub ViewCapturedProcessingHistory()
+        If Not Me.SelectCapturedProcessingHistory() Then Throw New InvalidOperationException("The selected processing image no longer has a history record in the active provider.")
+    End Sub
+
+    ''' <summary>Escapes a CSV field, retaining commas, quotation marks, empty values and embedded line breaks.</summary>
+    ''' <param name="value">The field's original text.</param>
+    ''' <returns>A quoted CSV field with embedded quotation marks doubled.</returns>
+    Private Shared Function QuoteCsvField(value As String) As String
+        Return """" & If(value, "").Replace("""", """""", StringComparison.Ordinal) & """"
+    End Function
+
+    ''' <summary>Serializes selected history rows in grid order using the visible columns, their displayed order and formatted cell values.</summary>
+    ''' <returns>Comma-separated text with column headings and CRLF record separators, or an empty string when there is no selection.</returns>
+    Friend Function BuildSelectedHistoryCsv() As String
+        Dim rows As List(Of DataGridViewRow) = Me._grid.SelectedRows.Cast(Of DataGridViewRow)().Where(Function(row As DataGridViewRow) TypeOf row.DataBoundItem Is ImageJob).OrderBy(Function(row As DataGridViewRow) row.Index).ToList()
+        Dim columns As List(Of DataGridViewColumn) = Me._grid.Columns.Cast(Of DataGridViewColumn)().Where(Function(column As DataGridViewColumn) column.Visible).OrderBy(Function(column As DataGridViewColumn) column.DisplayIndex).ToList()
+        If rows.Count = 0 OrElse columns.Count = 0 Then Return ""
+        Dim csv As New System.Text.StringBuilder()
+        csv.Append(String.Join(","c, columns.Select(Function(column As DataGridViewColumn) QuoteCsvField(column.HeaderText))))
+        For Each row As DataGridViewRow In rows
+            csv.Append(vbCrLf)
+            csv.Append(String.Join(","c, columns.Select(Function(column As DataGridViewColumn) QuoteCsvField(Convert.ToString(row.Cells(column.Index).FormattedValue, System.Globalization.CultureInfo.CurrentCulture)))))
+        Next
+        Return csv.ToString()
+    End Function
+
+    ''' <summary>Copies the selected history rows to the Windows clipboard as both CSV and Unicode text.</summary>
+    Private Sub CopySelectedHistoryRows()
+        Dim csv As String = Me.BuildSelectedHistoryCsv()
+        If csv.Length = 0 Then Return
+        Dim data As New DataObject()
+        data.SetData(DataFormats.CommaSeparatedValue, csv)
+        data.SetText(csv, TextDataFormat.UnicodeText)
+        Clipboard.SetDataObject(data, True, 5, 50)
+    End Sub
+
     ''' <summary>Connects the preview and history context menu actions and their availability checks.</summary>
     Private Sub ConfigureContextMenus()
-        AddHandler Me.previewEdit.Click, Sub() Me.GuardSync(Sub() OpenImageEditor(Me._previewPath))
-        AddHandler Me.previewMenu.Opening, Sub(sender As Object, e As CancelEventArgs) Me.previewEdit.Enabled = File.Exists(Me._previewPath)
+        AddHandler Me.previewEdit.Click, Sub() Me.GuardSync(Sub() OpenImageEditor(Me.CapturedProcessingImagePath()))
+        AddHandler Me.previewViewHistory.Click, Sub() Me.GuardSync(AddressOf Me.ViewCapturedProcessingHistory)
+        AddHandler Me.previewMenu.Opening, Sub(sender As Object, e As CancelEventArgs) Me.CaptureProcessingPreviewMenu()
+        AddHandler Me.copyHistoryRows.Click, Sub() Me.GuardSync(AddressOf Me.CopySelectedHistoryRows)
         AddHandler Me.originalEdit.Click, Sub() Me.GuardSync(Sub() OpenImageEditor(OriginalPath(Me.CurrentHistoryJob())))
         AddHandler Me.generatedEdit.Click, Sub() Me.GuardSync(Sub()
                                                                   Dim job As ImageJob = Me.CurrentHistoryJob()
@@ -1564,6 +1672,7 @@ Partial Public Class MainForm
                                                    e.Cancel = True
                                                    Return
                                                End If
+                                               Me.copyHistoryRows.Enabled = Not Me._closing AndAlso Me._grid.SelectedRows.Count > 0
                                                Me.originalEdit.Enabled = job IsNot Nothing AndAlso File.Exists(OriginalPath(job))
                                                Me.generatedEdit.Enabled = job IsNot Nothing AndAlso File.Exists(job.DownloadPath)
                                                Me.openConversation.Enabled = Not Me._closing AndAlso Not Me._openingConversations AndAlso Me.HasSelectedConversationUrl()
@@ -1585,10 +1694,25 @@ Partial Public Class MainForm
         If Me._previewCancellation IsNot Nothing Then Me._previewCancellation.Cancel()
     End Sub
 
+    ''' <summary>Assigns the processing preview and records the stable identity of its history record.</summary>
+    ''' <param name="job">The source image record to display.</param>
+    ''' <exception cref="ArgumentNullException">The job is Nothing.</exception>
+    Friend Sub ShowProcessingPreview(job As ImageJob)
+        ArgumentNullException.ThrowIfNull(job)
+        Dim key As String = JobKey(job)
+        If Not String.Equals(Me._previewJobKey, key, StringComparison.OrdinalIgnoreCase) AndAlso String.Equals(Me._previewPath, job.FilePath, StringComparison.OrdinalIgnoreCase) Then
+            Me.CancelPreview()
+            Me.SetPreviewImage(Nothing)
+        End If
+        Me.ShowPreview(job.FilePath)
+        Me._previewJobKey = If(String.IsNullOrEmpty(Me._previewPath), "", key)
+    End Sub
+
     ''' <summary>Updates the processing preview source and schedules a fitted image load.</summary>
     ''' <param name="filePath">The source image path to display in the processing preview.</param>
     Private Sub ShowPreview(filePath As String)
         If String.IsNullOrEmpty(filePath) OrElse Not File.Exists(filePath) Then
+            Me._previewJobKey = ""
             Me.CancelPreview()
             Me._previewPath = ""
             Me._preview.AccessibleDescription = ""

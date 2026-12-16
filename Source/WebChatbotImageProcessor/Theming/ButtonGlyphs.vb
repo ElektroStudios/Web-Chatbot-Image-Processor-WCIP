@@ -76,6 +76,8 @@ Namespace Theming
         OriginalImage
         ''' <summary>Displays a split image frame for side-by-side reveal comparison.</summary>
         CompareImages
+        ''' <summary>Displays a list with an arrow indicating navigation to a history record.</summary>
+        ViewHistory
     End Enum
 
     ''' <summary>Draws consistent vector icons using the button's current foreground color.</summary>
@@ -197,6 +199,12 @@ Namespace Theming
                             canvas.DrawEllipse(pen, 10, 9, 5, 5)
                             canvas.DrawLine(pen, 5, 10, 13, 2)
                             canvas.DrawLine(pen, 11, 10, 3, 2)
+                        Case ButtonGlyph.ViewHistory
+                            canvas.DrawRectangle(pen, 2, 2, 12, 12)
+                            canvas.DrawLine(pen, 8, 5, 12, 5)
+                            canvas.DrawLine(pen, 8, 8, 12, 8)
+                            canvas.DrawLine(pen, 8, 11, 12, 11)
+                            canvas.DrawLines(pen, {New PointF(3, 5), New PointF(6, 8), New PointF(3, 11)})
                         Case ButtonGlyph.Copy
                             canvas.DrawRectangle(pen, 5, 5, 9, 10)
                             canvas.DrawLines(pen, {New Point(2, 11), New Point(2, 1), New Point(11, 1)})

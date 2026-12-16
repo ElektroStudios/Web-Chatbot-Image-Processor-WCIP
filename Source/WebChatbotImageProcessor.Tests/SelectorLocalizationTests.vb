@@ -67,7 +67,7 @@ Public NotInheritable Class SelectorLocalizationTests
         Dim settings As AppSettings = AppSettings.Defaults(provider)
         Dim prop As PropertyDescriptor = TypeDescriptor.GetProperties(settings)(propertyName)
         Dim expected As String = DirectCast(prop.GetValue(settings), String)
-        Xunit.Assert.NotEqual(previous, expected)
+        Xunit.Assert.NotEqual(previous, expected, StringComparer.OrdinalIgnoreCase)
         prop.SetValue(settings, previous)
         settings.MaxImagesPerConversation = 7
         Xunit.Assert.True(Upgrade(settings))
@@ -263,9 +263,9 @@ Public NotInheritable Class SelectorLocalizationTests
     <Fact>
     Public Sub ChatGPTBusySelectorRetainsStructuralAndLocalizedControls()
         Dim selector As String = AppSettings.Defaults(ChatProvider.ChatGPT).BusySelector
-        Xunit.Assert.Contains("button[data-testid='stop-button']:visible", selector)
+        Xunit.Assert.Contains("button[data-testid='stop-button']:visible", selector, StringComparison.OrdinalIgnoreCase)
         For Each label As String In New String() {"Detener generación", "Stop generating", "Stop generation", "Stop response"}
-            Xunit.Assert.Contains($"button[aria-label='{label}' i]:visible", selector)
+            Xunit.Assert.Contains($"button[aria-label='{label}' i]:visible", selector, StringComparison.OrdinalIgnoreCase)
         Next
     End Sub
 

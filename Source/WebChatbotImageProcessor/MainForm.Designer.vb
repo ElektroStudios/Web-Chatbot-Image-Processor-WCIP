@@ -204,6 +204,8 @@ Partial Public Class MainForm
     Friend WithEvents previewMenu As DarkContextMenu
     ''' <summary>Opens the processing preview's source image in the configured editor.</summary>
     Friend WithEvents previewEdit As DarkMenuItem
+    ''' <summary>The processing preview action that selects its captured record in History.</summary>
+    Friend WithEvents previewViewHistory As DarkMenuItem
     ''' <summary>Provides context actions for selected history records.</summary>
     Friend WithEvents historyMenu As DarkContextMenu
     ''' <summary>Opens the original image associated with the history selection.</summary>
@@ -212,6 +214,8 @@ Partial Public Class MainForm
     Friend WithEvents generatedEdit As DarkMenuItem
     ''' <summary>Opens the distinct valid conversation URLs associated with the history selection.</summary>
     Friend WithEvents openConversation As DarkMenuItem
+    ''' <summary>The history action that copies the selected rows as CSV.</summary>
+    Friend WithEvents copyHistoryRows As DarkMenuItem
 
     ''' <summary>Cancels preview and splitter work, releases owned images and timers, and disposes designer components before base cleanup.</summary>
     ''' <param name="disposing">True to release managed resources as well as native resources; otherwise, False.</param>
@@ -840,6 +844,11 @@ Partial Public Class MainForm
         Me.previewEdit.Text = "&Open image in default editor"
         Me.previewEdit.Glyph = ButtonGlyph.Edit
         Me.previewMenu.Items.Add(Me.previewEdit)
+        Me.previewViewHistory = New DarkMenuItem()
+        Me.previewViewHistory.Name = "previewViewHistory"
+        Me.previewViewHistory.Text = "&View in history"
+        Me.previewViewHistory.Glyph = ButtonGlyph.ViewHistory
+        Me.previewMenu.Items.Add(Me.previewViewHistory)
         Me.historyMenu = New DarkContextMenu(Me.components)
         Me.historyMenu.Name = "historyMenu"
         Me.originalEdit = New DarkMenuItem()
@@ -857,6 +866,11 @@ Partial Public Class MainForm
         Me.openConversation.Text = "Open &conversation in default browser"
         Me.openConversation.Glyph = ButtonGlyph.Conversation
         Me.historyMenu.Items.Add(Me.openConversation)
+        Me.copyHistoryRows = New DarkMenuItem()
+        Me.copyHistoryRows.Name = "copyHistoryRows"
+        Me.copyHistoryRows.Text = "Copy selected &rows as CSV"
+        Me.copyHistoryRows.Glyph = ButtonGlyph.Copy
+        Me.historyMenu.Items.Add(Me.copyHistoryRows)
         Me._rootLayout.SuspendLayout()
         Me._pathsPanel.SuspendLayout()
         Me.browserActions.SuspendLayout()

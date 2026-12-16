@@ -1509,20 +1509,15 @@ Friend Class ChatbotWebClient
                             End If
                             Return New GenerationResult With {.State = JobStatus.Failed, .Detail = detail, .Response = latest}
                         End If
-                        ' A completed, uniquely identified new assistant response can be
-                        ' rejected without a verified user-turn count. Never resend the refused prompt.
+                        ' The response identity and completion have already been verified above.
+                        ' Missing user-turn markup must not turn a recognized technical failure into a refusal.
+                        If ResponseClassifier.IsTemporaryError(text) Then
+                            Return Me.ConfirmChatGPTResult(New GenerationResult With {.State = JobStatus.TemporaryError, .Detail = text, .Response = latest}, currentTurnKey)
+                        End If
                         If ResponseClassifier.IsRefusal(text) Then
                             Return Me.ConfirmChatGPTResult(New GenerationResult With {.State = JobStatus.Rejected, .Detail = text, .Response = latest}, currentTurnKey)
                         End If
-                        If isChatGPT AndAlso users <> previousUsers + 1 Then
-                            ' A text-only answer is not a fault: report it as an unsuccessful response
-                            ' so the queue continues (and the optional follow-up can answer it).
-                            Return Me.ConfirmChatGPTResult(New GenerationResult With {.State = JobStatus.Rejected, .Detail = NoImageDetail & text, .Response = latest}, currentTurnKey)
-                        End If
-                        ' Unknown or technical responses still require the existing verification.
-                        Return If(ResponseClassifier.IsTemporaryError(text),
-                            Me.ConfirmChatGPTResult(New GenerationResult With {.State = JobStatus.TemporaryError, .Detail = text, .Response = latest}, currentTurnKey),
-                            Me.ConfirmChatGPTResult(New GenerationResult With {.State = JobStatus.Rejected, .Detail = NoImageDetail & text, .Response = latest}, currentTurnKey))
+                        Return Me.ConfirmChatGPTResult(New GenerationResult With {.State = JobStatus.Rejected, .Detail = NoImageDetail & text, .Response = latest}, currentTurnKey)
                     End If
                 Else
                     stable = 0
