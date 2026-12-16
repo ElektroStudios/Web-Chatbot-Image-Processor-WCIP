@@ -46,14 +46,39 @@ Friend Module ResponseClassifier
     }
     ''' <summary>Text patterns that identify the recognized content-access failure message.</summary>
     Private ReadOnly ContentAccessFailurePatterns As String() = {
-        "\A\s*Normally I can help with things like this, but I do(?:n't| not) seem to have access to that content\. You can try again or ask me something else\.\s*\z"
+        "\A\s*" &
+        "(?:(?:(?:normally|usually|typically)\s+)?I\s+can\s+(?:(?:normally|usually|typically)\s+)?help(?:\s+you)?(?:\s+with\s+(?:(?:things|requests|tasks)\s+like\s+)?(?:this|that))?\s*[,;.]?\s+but\s+)?" &
+        "I\s+(?:do(?:n['’]t|\s+not)\s+(?:seem\s+to\s+)?have\s+access\s+to|(?:cannot|can\s+not|can['’]t)\s+access)\s+" &
+        "(?:(?:this|that)(?:\s+(?:content|image|file|attachment))?|it|the\s+(?:content|image|file|attachment))" &
+        "(?:\s*[.!?;]\s*|\s+)" &
+        "(?:(?:you\s+(?:can|could|may)|please)\s+)?try\s+again(?:\s+later)?" &
+        "(?:\s*[,;]?\s+or\s+ask\s+me(?:\s+for)?\s+something\s+else)?" &
+        "[.!?]?\s*\z"
     }
     ''' <summary>Text patterns that identify recognized English and Spanish language-model capability failures.</summary>
     Private ReadOnly LanguageModelFailurePatterns As String() = {
         "\A\s*(?:Lo siento[,.:!]? )?No puedo ayudar(?:te|le)?(?: con (?:esto|eso|ello))? por\s*que (?:(?:s[oó]lo|solamente) )?soy (?:(?:s[oó]lo|solamente) )?un modelo de lengua[gj]e y no (?:(?:lo|la) )?(?:entiendo|comprendo)[.!]?\s*\z",
         "\A\s*(?:(?:I(?:'m| am) )?sorry[,.:!]? )?I (?:cannot|can not|can't) (?:help|assist)(?: you)?(?: with (?:this|that|it))? because I(?:'m| am) (?:(?:just|only) )?a (?:large )?language model and (?:I )?(?:don't|do not) understand(?: (?:this|that|it))?[.!]?\s*\z",
         "\A\s*(?:Lo siento[,.:!]? )?(?:(?:(?:s[oó]lo|solamente) )?soy (?:(?:s[oó]lo|solamente) )?un|como(?: un)?) modelo de lengua[gj]e(?: de gran tama[ñn]o)?(?:,\s*|\s+)(?:(?:por lo que|por eso|por (?:lo )?tanto|as[ií] que|y)\s*,?\s*)?(?:no me han dise[ñn]ado|no (?:estoy|fui|he sido) dise[ñn]ad[oa]) para (?:esto|eso|ello|(?:esta|esa) tarea|tal fin|(?:hacer|realizar) (?:esto|eso|ello|(?:esta|esa) tarea))[.!]?\s*\z",
-        "\A\s*(?:(?:I(?:'m| am) )?sorry[,.:!]? )?(?:I(?:'m| am) (?:(?:just|only) )?a|as a) (?:large )?language model(?:,\s*|\s+)(?:(?:so|therefore|and|which is why)\s*,?\s*)?I(?:'m not| am not| was not| wasn't| have not been| haven't been) designed (?:for (?:this|that|it|(?:this|that) task|such tasks)|to (?:do|perform|handle) (?:this|that|it|(?:this|that) task))[.!]?\s*\z"
+        "\A\s*(?:(?:I(?:'m| am) )?sorry[,.:!]? )?(?:I(?:'m| am) (?:(?:just|only) )?a|as a) (?:large )?language model(?:,\s*|\s+)(?:(?:so|therefore|and|which is why)\s*,?\s*)?I(?:'m not| am not| was not| wasn't| have not been| haven't been) designed (?:for (?:this|that|it|(?:this|that) task|such tasks)|to (?:do|perform|handle) (?:this|that|it|(?:this|that) task))[.!]?\s*\z",
+        "\A\s*(?:lo siento\s*[,.:!]?\s+)?" &
+        "(?:(?:(?:s[oó]lo|solamente|simplemente)\s+)?soy\s+(?:(?:s[oó]lo|solamente|simplemente)\s+)?un|como(?:\s+un)?)\s+" &
+        "modelo\s+de\s+lengua[gj]e(?:\s+de\s+gran\s+tama[ñn]o)?" &
+        "\s*[,;:.]?\s+" &
+        "(?:(?:as[ií]\s+que|por\s+(?:lo\s+que|eso|(?:lo\s+)?tanto)|y)\s+)?" &
+        "(?:no\s+(?:puedo|podr[ií]a|soy\s+capaz\s+de)|no\s+me\s+es\s+posible)\s+" &
+        "(?:ayudar(?:te|le|os|les)?|asistir(?:te|le|os|les)?|(?:hacer|realizar|procesar|entender|comprender)\s+(?:esto|eso|ello|(?:esta|esa)\s+tarea))" &
+        "(?:\s+con\s+(?:esto|eso|ello|(?:esta|esa)\s+(?:tarea|solicitud|petici[oó]n)))?" &
+        "[.!?]?\s*\z",
+        "\A\s*(?:(?:I(?:'m|\s+am)\s+)?sorry\s*[,.:!]?\s+)?" &
+        "(?:I(?:'m|\s+am)\s+(?:(?:just|only|simply)\s+)?a|as\s+a)\s+" &
+        "(?:large\s+)?language\s+model" &
+        "\s*[,;:.]?\s+" &
+        "(?:(?:so|therefore|and|which\s+is\s+why)\s+)?" &
+        "I(?:\s+(?:cannot|can\s+not|can't|am\s+not\s+able\s+to)|'m\s+not\s+able\s+to)\s+" &
+        "(?:help|assist)(?:\s+you)?" &
+        "(?:\s+with\s+(?:this|that|it|(?:this|that)\s+(?:task|request)))?" &
+        "[.!?]?\s*\z"
     }
 
     ''' <summary>Determines whether the response indicates unavailable input content.</summary>
@@ -62,12 +87,10 @@ Friend Module ResponseClassifier
     Public Function IsContentUnavailable(value As String) As Boolean
         Return HasPattern(value, ContentUnavailablePatterns)
     End Function
-    ''' <summary>Identifies the specific reported access-failure response without treating generic access denials as transient errors.</summary>
+    ''' <summary>Recognizes content-access failure diagnostics while preserving other response classifications.</summary>
     ''' <param name="value">The assistant response to classify.</param>
-    ''' <returns>True only for the recognized content-access failure message.</returns>
+    ''' <returns>True if the complete response matches a recognized content-access failure pattern; otherwise, False.</returns>
     Friend Function IsContentAccessFailure(value As String) As Boolean
-        ' Match the entire known response, allowing only capitalization, whitespace and contraction variants.
-        ' A policy refusal or quota message with additional text must retain its existing classification.
         Return HasPattern(value, ContentAccessFailurePatterns)
     End Function
 

@@ -1607,11 +1607,15 @@ Partial Public Class MainForm
     ''' <summary>Activates History and selects only the captured processing image record.</summary>
     ''' <returns>True if the captured record was selected; otherwise, False.</returns>
     Friend Function SelectCapturedProcessingHistory() As Boolean
-        Dim row As DataGridViewRow = Me.CapturedProcessingHistoryRow()
-        If row Is Nothing Then Return False
+        If Me.CapturedProcessingHistoryRow() Is Nothing Then Return False
         ' Restore the grid rather than a previously focused history toolbar button.
         Me._lastTabControls(Me.historyTab) = Me._grid
         Me.tabs.SelectedTab = Me.historyTab
+        Me._grid.Focus()
+        ' Tab activation and focus can recreate bound rows. Resolve the captured
+        ' identity only after those operations, never reuse the previous row.
+        Dim row As DataGridViewRow = Me.CapturedProcessingHistoryRow()
+        If row Is Nothing Then Return False
         Me._refreshingHistory = True
         Try
             Me._grid.CurrentCell = row.Cells(0)
@@ -1620,7 +1624,6 @@ Partial Public Class MainForm
         Finally
             Me._refreshingHistory = False
         End Try
-        Me._grid.Focus()
         Me.UpdateHistoryActions()
         Me.UpdateHistoryPreview()
         Return True
