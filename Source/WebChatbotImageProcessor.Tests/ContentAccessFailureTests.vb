@@ -69,6 +69,18 @@ Public NotInheritable Class ContentAccessFailureTests
     <InlineData("No puedo ayudarte porque solo soy un modelo de lenguaje y no lo entiendo. Este contenido infringe las políticas de contenido.", False)>
     <InlineData("I can't help because I'm only a language model and I don't understand it. This violates our safety policy.", False)>
     <InlineData("You have reached your image generation limit.", False)>
+    <InlineData("Soy un modelo de lenguage, por lo que no me han diseñado para eso.", True)>
+    <InlineData("Soy un modelo de lenguaje, por lo que no me han diseñado para eso.", True)>
+    <InlineData("Soy un modelo de lenguaje y no estoy diseñado para hacer eso.", True)>
+    <InlineData("Como modelo de lenguaje, no estoy diseñado para esa tarea.", True)>
+    <InlineData("Soy solo un modelo de lenguaje, así que no fui diseñado para ello.", True)>
+    <InlineData("I am a language model, so I was not designed for that.", True)>
+    <InlineData("As a language model, I am not designed to perform this task.", True)>
+    <InlineData("I'm just a language model, and I wasn't designed to do that.", True)>
+    <InlineData("Soy un modelo de lenguaje.", False)>
+    <InlineData("Soy un modelo de lenguaje diseñado para ayudarte.", False)>
+    <InlineData("Soy un modelo de lenguaje, por lo que no me han diseñado para eso. Este contenido infringe las políticas de contenido.", False)>
+    <InlineData("I am a language model, so I was not designed for that. This violates our safety policy.", False)>
     <InlineData("", False)>
     Public Sub LanguageModelCapabilityFailureIsRecognizedPrecisely(message As String, expected As Boolean)
         Assert.Equal(expected, ResponseClassifier.IsLanguageModelFailure(message))

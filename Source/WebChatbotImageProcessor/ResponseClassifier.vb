@@ -50,9 +50,12 @@ Friend Module ResponseClassifier
     }
     ''' <summary>Text patterns that identify recognized English and Spanish language-model capability failures.</summary>
     Private ReadOnly LanguageModelFailurePatterns As String() = {
-        "\A\s*(?:Lo siento[,.:]? )?No puedo ayudar(?:te|le)?(?: con (?:esto|eso|ello))? por\s*que (?:(?:s[oó]lo|solamente) soy|soy (?:s[oó]lo|solamente)) un modelo de lenguaje y no (?:(?:lo|la) )?(?:entiendo|comprendo)[.!]?\s*\z",
-        "\A\s*(?:(?:I(?:'m| am) )?sorry[,.:]? )?I (?:cannot|can not|can't) (?:help|assist)(?: you)?(?: with (?:this|that|it))? because I(?:'m| am) (?:just|only) a (?:large )?language model and (?:I )?(?:don't|do not) understand(?: (?:this|that|it))?[.!]?\s*\z"
+        "\A\s*(?:Lo siento[,.:!]? )?No puedo ayudar(?:te|le)?(?: con (?:esto|eso|ello))? por\s*que (?:(?:s[oó]lo|solamente) )?soy (?:(?:s[oó]lo|solamente) )?un modelo de lengua[gj]e y no (?:(?:lo|la) )?(?:entiendo|comprendo)[.!]?\s*\z",
+        "\A\s*(?:(?:I(?:'m| am) )?sorry[,.:!]? )?I (?:cannot|can not|can't) (?:help|assist)(?: you)?(?: with (?:this|that|it))? because I(?:'m| am) (?:(?:just|only) )?a (?:large )?language model and (?:I )?(?:don't|do not) understand(?: (?:this|that|it))?[.!]?\s*\z",
+        "\A\s*(?:Lo siento[,.:!]? )?(?:(?:(?:s[oó]lo|solamente) )?soy (?:(?:s[oó]lo|solamente) )?un|como(?: un)?) modelo de lengua[gj]e(?: de gran tama[ñn]o)?(?:,\s*|\s+)(?:(?:por lo que|por eso|por (?:lo )?tanto|as[ií] que|y)\s*,?\s*)?(?:no me han dise[ñn]ado|no (?:estoy|fui|he sido) dise[ñn]ad[oa]) para (?:esto|eso|ello|(?:esta|esa) tarea|tal fin|(?:hacer|realizar) (?:esto|eso|ello|(?:esta|esa) tarea))[.!]?\s*\z",
+        "\A\s*(?:(?:I(?:'m| am) )?sorry[,.:!]? )?(?:I(?:'m| am) (?:(?:just|only) )?a|as a) (?:large )?language model(?:,\s*|\s+)(?:(?:so|therefore|and|which is why)\s*,?\s*)?I(?:'m not| am not| was not| wasn't| have not been| haven't been) designed (?:for (?:this|that|it|(?:this|that) task|such tasks)|to (?:do|perform|handle) (?:this|that|it|(?:this|that) task))[.!]?\s*\z"
     }
+
     ''' <summary>Determines whether the response indicates unavailable input content.</summary>
     ''' <param name="value">The response or notification text to inspect.</param>
     ''' <returns>True if the text matches an unavailable-content pattern; otherwise, False.</returns>
