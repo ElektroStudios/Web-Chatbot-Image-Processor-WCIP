@@ -68,7 +68,7 @@ Partial Public Class MainForm
         ' must not clear, rebind or select a different row merely to restore focus.
     End Sub
 
-    ''' <summary>Schedules focus restoration after the tab selection message has completed.</summary>
+    ''' <summary>Schedules focus restoration and activity log scrolling after the tab selection message has completed.</summary>
     ''' <param name="sender">The tab control whose selected page has changed.</param>
     ''' <param name="e">The event data.</param>
     Private Sub TabFocusSelectionChanged(sender As Object, e As EventArgs)
@@ -85,13 +85,19 @@ Partial Public Class MainForm
         Me.BeginInvoke(New MethodInvoker(Sub() Me.RestoreTabFocus(page, revision)))
     End Sub
 
-    ''' <summary>Restores the recorded control only for the current tab transition and only while focus remains inside the tab control.</summary>
+    ''' <summary>Updates the activity log for the current tab transition and restores the recorded control only while focus remains inside the tab control.</summary>
     ''' <param name="page">The tab page whose focus state is being captured or restored.</param>
     ''' <param name="revision">The tab transition revision captured when the restoration was scheduled.</param>
     Private Sub RestoreTabFocus(page As TabPage, revision As Integer)
         If revision <> Me._tabFocusRevision Then Return
         Try
             If Me._closing OrElse Me.IsDisposed OrElse Me._switchingProvider OrElse Me.tabs.SelectedTab IsNot page Then Return
+            ' Hidden log updates cannot scroll the native Rich Edit viewport. Catch up
+            ' after Processing is visible, independently of keyboard focus.
+            If page Is Me.queueTab AndAlso Me._logAutoScroll.Checked AndAlso Me._log.Visible AndAlso Me._log.IsHandleCreated Then
+                Me._log.Select(Me._log.TextLength, 0)
+                Me._log.ScrollToCaret()
+            End If
             ' A global button (including Change mode) may have acquired focus in
             ' the meantime. Never steal focus from outside the tab control.
             If Not Me.tabs.ContainsFocus Then Return
