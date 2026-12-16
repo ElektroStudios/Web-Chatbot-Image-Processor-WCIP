@@ -16,17 +16,17 @@ The supplied `Docs/CHANGELOG.md` uses this layout (example only):
 
 ## v1.1 *(current)* 🆕
 #### 🚀 New Features:
-    • Description
+- Description
 #### 🛠️ Fixes:
-    • Description
+- Description
 #### 🌟 Improvements:
-    • Description
+- Description
 
 ## v1.0 🔄
 Initial Release.
 ```
 
-- Preserve the actual project's existing heading levels, emoji, bullet style, ordering, version scheme and historical entries. Use only relevant sections. The example versions are not real releases; initialize them only from known project history.
+- Preserve the actual project's existing heading levels, emoji, ordering, version scheme and historical entries. Use only relevant sections. Format changelog entries as ordinary Markdown lists with `- ` at the start of each line; never use indented Unicode bullets or code blocks for release entries. The example versions are not real releases; initialize them only from known project history.
 - Update the changelog when requested or when a relevant user-visible change belongs in an existing development/release entry. Do not invent a release or bump a version merely because code changed. If a new entry is explicitly requested, synchronize actual version metadata in the same delivery. If instructed to use the same release/commit, update the existing entry and do not bump.
 - Discover actual version sources: `AssemblyInfo.vb`/`.cs`, SDK project properties, `Directory.Build.props`, application constants, manifests, installers, package metadata, README and any existing release scripts. Preserve version semantics (e.g. assembly identity may intentionally differ from product version). Avoid blind global replacement. Only change metadata that actually belongs to the release.
 - When adding a new current version, remove the old current marker according to the project's history format; never rewrite historic content without reason. Verify version consistency and package names. A release must not be published, tagged or uploaded without explicit authorization.

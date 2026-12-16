@@ -191,3 +191,11 @@ End Function
 
 - An exception thrown inside `IMessageFilter.PreFilterMessage` or a window procedure can close the app with no dialog, depending on the host and exception handling. In a test it may show up as "expected X, actual default", because the work after it never ran.
 - Look for an exception before blaming anything else. Inspect debugger first-chance exceptions, actual message handling and test runner logs. Do not silently catch exceptions to mask the symptom; preserve valid error reporting, the native callback contract and cleanup.
+
+## 8. WCIP performance and persistence
+
+- Treat the WinForms UI thread as an event loop, not an I/O worker. Use Task.Run for filesystem enumeration, hashing, bulk serialization, and large moves; update controls on the UI thread after completion. No blocking waits, `Thread.Join(0)` message-pumping hacks, per-row synchronous disk writes, or `Application.DoEvents` loops for production async operations.
+- Batch history changes by staging a snapshot, writing once, and publishing the new state only after persistence succeeds. Never mutate bound records from a worker. Preserve row selection, scroll and current item; avoid rebuilding the grid or resetting each row for a bulk change.
+- Use System.IO.Hashing.XxHash128, stream in bounded chunks with cancellation, and record the `xxh128:` prefix. Verify SHA-256 only to migrate existing digests; never use cryptographic hashing for routine non-security file identity. Distinguish content fingerprints from cryptographic integrity checks.
+- Stop stays enabled during cancellable scans and queue work. Cancellation is cooperative; a commit already in progress completes atomically. Do not imply cancellation can interrupt a blocked OS I/O call instantaneously. Make the optional Scan folder workflow explicit: Start queue scans automatically.
+- Use native TextBox drag/drop for exactly one existing path; validate folder versus Chrome executable before accepting. Keep mnemonic Alt+P in `Hide setu&p` / `Show setu&p`. Use the shared dark palette and existing ButtonGlyphs, not arbitrary bitmap buttons.

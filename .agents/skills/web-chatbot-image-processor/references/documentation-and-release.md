@@ -16,17 +16,17 @@ The supplied `Docs/CHANGELOG.md` uses this layout (example only):
 
 ## v1.1 *(current)* 🆕
 #### 🚀 New Features:
-    • Description
+- Description
 #### 🛠️ Fixes:
-    • Description
+- Description
 #### 🌟 Improvements:
-    • Description
+- Description
 
 ## v1.0 🔄
 Initial Release.
 ```
 
-- Preserve the actual project's existing heading levels, emoji, bullet style, ordering, version scheme and historical entries. Use only relevant sections. The example versions are not real releases; initialize them only from known project history.
+- Preserve the actual project's existing heading levels, emoji, ordering, version scheme and historical entries. Use only relevant sections. Format changelog entries as ordinary Markdown lists with `- ` at the start of each line; never use indented Unicode bullets or code blocks for release entries. The example versions are not real releases; initialize them only from known project history.
 - Update the changelog when requested or when a relevant user-visible change belongs in an existing development/release entry. Do not invent a release or bump a version merely because code changed. If a new entry is explicitly requested, synchronize actual version metadata in the same delivery. If instructed to use the same release/commit, update the existing entry and do not bump.
 - Discover actual version sources: `AssemblyInfo.vb`/`.cs`, SDK project properties, `Directory.Build.props`, application constants, manifests, installers, package metadata, README and any existing release scripts. Preserve version semantics (e.g. assembly identity may intentionally differ from product version). Avoid blind global replacement. Only change metadata that actually belongs to the release.
 - When adding a new current version, remove the old current marker according to the project's history format; never rewrite historic content without reason. Verify version consistency and package names. A release must not be published, tagged or uploaded without explicit authorization.
@@ -43,3 +43,10 @@ Initial Release.
 
 - Use real build outputs and documented artifact locations. Verify dependencies, runtime prerequisites, architecture, resources, installer metadata, licenses and intended package contents. Do not claim a working installer or binary if it was not produced and checked.
 - Keep source delivery distinct from distributable binaries. Do not bundle build caches, private data, machine-specific paths or unrelated files. Follow [delivery-and-git.md](delivery-and-git.md).
+
+## 4. WCIP release invariants
+
+- Keep all README badges, Screenshots section, credits, support links and license notice. Use the actual WCIP repo URL and matching Sonar key; keep screenshots as marked placeholders until real images are supplied. Keep the README concise and focused on the user workflow.
+- The initial release is version 1.0; the changelog entry is `Initial Release.`. Do not increment version metadata or invent release notes without authorization.
+- AppVeyor runs each native command in CMD with independent exit-code propagation. Do not use a directory stack across separate commands or route harmless native stderr through Windows PowerShell 5.1 with Stop. Use `ZipFile.CreateFromDirectory` with includeBaseDirectory=False or a verified single 7-Zip invocation; test archive integrity and check that `WebChatbotImageProcessor.exe`, `Prompt.txt`, LICENSE and `.playwright` are present. Package only the published app, not test outputs, other platform binaries, browser profiles or user history.
+- The Sonar scanner uses the exact WCIP project key, organization, source and test exclusions. Keep build and test stages running when the token is unavailable. Do not claim a Quality Gate passed until the service reports it.

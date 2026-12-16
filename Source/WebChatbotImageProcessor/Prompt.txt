@@ -1,0 +1,18 @@
+# Prompt base (image-to-image / edition)
+
+Transform ONLY the human character in the provided image into a real, flesh-and-blood person in a live-action photograph, while keeping the rest of the scene, background, lighting mood, composition, camera angle, framing, and environment as faithful to the original as possible.
+
+## Subject & Anatomy
+- Replace the illustrated, stylized, or rendered character with a realistic human matching the exact pose, body proportions, build, posture, hand placement, facial expression, and clothing/accessories of the original subject.
+- Natural human facial proportions, anatomy, and scale consistent with real-world photography.
+- Authentic skin texture with visible pores, fine lines, natural highlights, and subtle imperfections; avoid airbrushed, plastic, waxy, CGI, or doll-like skin.
+- Natural hair strands and movement matching the original color, length, and styling, rendered with real hair fibers rather than painted or sculpted clumps.
+- Realistic material textures (such as fabric weave, leather grain, metal reflections, or accessories) matching the original design.
+
+## Background & Preservation
+- Keep the background scenery, props, architecture, lighting, and color palette as faithful to the original as possible, making only minimal adjustments needed for natural photographic integration and realistic light interaction on the subject.
+- Preserve crisp detail, clean resolution, and natural clarity without artificial blur or heavy denoising.
+
+## Style
+- Natural or cinematic live-action photography, captured with a professional camera, natural depth of field, and realistic shadows, reflections, and rim light.
+- Strictly photographic: NO illustration, NO digital painting, NO 2D art, NO 3D render, NO CGI, NO stylized or synthetic look.

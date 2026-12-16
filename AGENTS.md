@@ -2,10 +2,9 @@
 
 ## Mandatory Project Skill
 
-Always use the `project-name` skill when developing, reviewing,
+Always use the `web-chatbot-image-processor` skill when developing, reviewing,
 fixing, refactoring, testing, documenting, versioning or
-releasing the code in this repository. `project-name` is the
-template's stable identifier, not the application name.
+releasing the code in this repository. `web-chatbot-image-processor` is the mandatory WCIP repository skill.
 
 ### Agent-specific skill resolution
 
@@ -13,10 +12,10 @@ Load the skill from the directory appropriate to the
 current agent environment:
 
 - OpenAI Codex:
-  `.agents/skills/project-name/SKILL.md`
+  `.agents/skills/web-chatbot-image-processor/SKILL.md`
 
 - Anthropic Claude:
-  `.claude/skills/project-name/SKILL.md`
+  `.claude/skills/web-chatbot-image-processor/SKILL.md`
 
 - Other agents:
   Prefer their native skill discovery mechanism.
@@ -54,3 +53,13 @@ or claim compliance with an unread skill.
 - Always report actual verification results and distinguish
   static analysis, compilation and executed tests.
 - Never claim that unexecuted tests have passed.
+
+## WCIP-specific requirements
+
+- Use the actual VB.NET Windows Forms solution at `Source/WebChatbotImageProcessor.sln` and the Windows x64, .NET 8 target. Keep the project framework and assembly version unless explicitly requested.
+- Never perform a collection scan, file hash, bulk history serialization or large file operation synchronously on the UI thread. Batch history mutations and preserve the previous committed state on cancellation/failure.
+- Use the single xUnit v3 regression project in `Source/WebChatbotImageProcessor.Tests/`, with a project reference to the application, a VSTest-compatible runner, real STA message loops for UI tests, deterministic fixtures and bounded waits. Keep the project registered in the solution and execute it through CI.
+- Preserve provider-local data and compatibility with older history. Reset only the requested history, after confirmation and backup. Do not change unrelated prompts, browser behavior or profiles.
+- Keep AppVeyor and SonarQube Cloud aligned with the actual solution. Do not suppress warnings or skip tests to obtain a successful status.
+
+- Every application button has a meaningful tooltip. Use distinct semantic accents for reset (amber), rejected (IndianRed) and completed (green). History mutation buttons require an actual selected row and an idle application. Text editors show the shared blue focus border without replacing native text painting.

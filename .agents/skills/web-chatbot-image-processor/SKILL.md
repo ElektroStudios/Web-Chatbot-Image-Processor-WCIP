@@ -1,13 +1,13 @@
 ---
-name: project-name
-description: Develop, review, debug, refactor, test, document, initialize, or release a software repository created from this template. Use for general software engineering, especially VB.NET and .NET desktop applications and libraries, while adapting to the actual language, frameworks, tooling, and repository conventions.
+name: web-chatbot-image-processor
+description: Develop, review, debug, refactor, test, document and release Web Chatbot Image Processor (WCIP), a VB.NET Windows Forms application using Playwright, provider-local JSON history and XXH3-128 fingerprints.
 ---
 
-# General Project Workflow
+# WCIP Project Workflow
 
 ## Scope and activation
 
-Use this skill for software development and maintenance in the repository containing it. The directory and skill name `project-name` are a stable template identifier, not the application name; discover the real name from the repository and project metadata. VB.NET is the preferred language for new .NET code when the user has not selected another language. Existing projects retain their actual language and architecture. Never assume a project is a Roslyn analyzer, a DevCase library, a WinForms application, or a .NET Framework project just because this template is present.
+Use this skill for all work on Web Chatbot Image Processor (WCIP), including its Visual Basic .NET 8 Windows Forms application, tests, provider-specific local data, Playwright integration and CI. The authoritative solution is `Source/WebChatbotImageProcessor.sln`. Preserve the Windows x64 deployment and the project's strict VB.NET conventions.
 
 This skill is provider-neutral and does not require a particular assistant, shell, sandbox path, upload API or installed plugin. Use the capabilities actually available. Explicit user constraints and applicable repository-specific instructions override these defaults. If a more specialized skill applies, use it for the specialized task without loading duplicate provider-specific copies of the same skill.
 
@@ -15,13 +15,14 @@ This skill is provider-neutral and does not require a particular assistant, shel
 
 Read the following references as applicable, resolving paths relative to this SKILL.md:
 
+- [project-behavior.md](references/project-behavior.md): WCIP-specific UI, persistence, scan, hashing and browser workflow invariants. Read before modifying application behavior.
 - [project-discovery.md](references/project-discovery.md): repository inventory, initialization, naming, frameworks, build configuration and template placeholders. Read before every implementation task.
 - [coding-standards.md](references/coding-standards.md): mandatory general engineering, VB.NET, XML documentation, .NET compatibility, WinForms, interop, scripts, console tools and known language pitfalls. Read before writing or modifying any code, tests, scripts or UI.
 - [testing-and-verification.md](references/testing-and-verification.md): regression coverage, test integration, builds, platform limitations and truthful results. Read before implementing or verifying changes.
 - [documentation-and-release.md](references/documentation-and-release.md): README, changelog, versioning, CI, packaging and release preparation. Read when changing public behavior, docs, versions or pipelines.
 - [delivery-and-git.md](references/delivery-and-git.md): working-tree safety, file delivery, change summaries and commit text. Read before editing and before delivery.
 
-For substantial changes and new projects, read all five references. Generalist means project-independent, not a relaxation of the owner's standing engineering conventions. Apply the relevant sections of coding-standards.md to each task; ignore only rules genuinely inapplicable to the actual language, platform or contract. If an applicable reference is unavailable, state the limitation; do not claim compliance with unread instructions.
+For substantial changes, read all six references. Generalist means project-independent, not a relaxation of the owner's standing engineering conventions. Apply the relevant sections of coding-standards.md to each task; ignore only rules genuinely inapplicable to the actual language, platform or contract. If an applicable reference is unavailable, state the limitation; do not claim compliance with unread instructions.
 
 ## Mandatory principles
 
@@ -31,7 +32,7 @@ For substantial changes and new projects, read all five references. Generalist m
 4. Verify material claims about language, compiler, framework, platform and dependency APIs against the actual target or authoritative documentation. Do not copy modern APIs into older frameworks without verifying compatibility.
 5. Enforce the applicable conventions in coding-standards.md, including the detailed formatting, XML documentation, compatibility, UI and automation rules. Prefer deterministic, maintainable, fail-fast code with explicit contracts, resource ownership and appropriate concurrency. Do not hide defects with silent returns, empty exception handlers or analyzer suppressions.
 6. Use English for identifiers, code comments, XML documentation, UI strings, exceptions, repository documentation and commit messages, unless the project or user explicitly requires another language. Explain findings and delivery in Spanish by default.
-7. Use the existing test project and framework; add meaningful regression cases. For a new VB.NET/.NET test project, prefer xUnit v3 where compatible with the target and toolchain. Never fabricate results or weaken tests to hide defects.
+7. Use the xUnit v3 test project and add meaningful regression cases with the VSTest adapter; keep all regression cases in the single test project. Never fabricate results or weaken tests to hide defects.
 8. Aim for zero build errors and warnings on affected targets. Compare against the actual baseline; do not repair unrelated warnings or change analyzer severity just to obtain a clean result.
 9. Respect static-only, review-only, platform and dependency restrictions. Check available tools before using them. Never claim a build, test, GUI check or deployment was performed if it was not.
 10. Never commit, push, publish, tag, reset, clean, overwrite unrelated files, change secrets or synchronize destructively without explicit authorization.

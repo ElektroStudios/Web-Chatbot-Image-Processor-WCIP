@@ -1,12 +1,5 @@
-﻿# REPOSITORY NAME Change Log 📋
+﻿# Web Chatbot Image Processor (WCIP) Change Log 📋
 
-## v1.1 *(current)* 🆕
-#### 🚀 New Features:
-    • Description
-#### 🛠️ Fixes:
-    • Description
-#### 🌟 Improvements:
-    • Description
+## v1.0 *(current)* 🆕
 
-## v1.0 🔄
 Initial Release.

@@ -23,36 +23,36 @@ winforms
 <div align="center">
   <img src="/Images/App.ico" width="100" alt="Logo">
   
-  <h1>PROJECT NAME</h1>
+  <h1>Web Chatbot Image Processor (WCIP)</h1>
 
-### PROJECT DESCRIPTION
+### Batch image processing through the Gemini and ChatGPT web interfaces.
 
 </div>
 
 ------------------
 
 <p align="center">
-    <a href="https://github.com/ElektroStudios/PROJECT_NAME/network/members"><img src="https://img.shields.io/github/forks/ElektroStudios/PROJECT_NAME.svg?style=social&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg%3D%3D&label=%F0%9F%8D%B4%20Forks" alt="Forks"></a>&nbsp;
-    <a href="https://github.com/ElektroStudios/PROJECT_NAME/graphs/contributors"><img src="https://img.shields.io/github/contributors/ElektroStudios/PROJECT_NAME.svg?style=social&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg%3D%3D&label=%F0%9F%91%A5%20Contributors" alt="Contributors"></a>&nbsp;
+    <a href="https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/network/members"><img src="https://img.shields.io/github/forks/ElektroStudios/Web-Chatbot-Image-Processor-WCIP.svg?style=social&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg%3D%3D&label=%F0%9F%8D%B4%20Forks" alt="Forks"></a>&nbsp;
+    <a href="https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/graphs/contributors"><img src="https://img.shields.io/github/contributors/ElektroStudios/Web-Chatbot-Image-Processor-WCIP.svg?style=social&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg%3D%3D&label=%F0%9F%91%A5%20Contributors" alt="Contributors"></a>&nbsp;
     <a href="https://github.com/ElektroStudios"><img src="https://img.shields.io/github/followers/ElektroStudios.svg?style=social&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg%3D%3D&label=%F0%9F%91%A4%20Followers" alt="Followers"></a>&nbsp;
-    <a href="https://github.com/ElektroStudios/PROJECT_NAME/watchers"><img src="https://img.shields.io/github/watchers/ElektroStudios/PROJECT_NAME.svg?style=social&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg%3D%3D&label=%F0%9F%91%80%20Watchers" alt="Watchers"></a>
+    <a href="https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/watchers"><img src="https://img.shields.io/github/watchers/ElektroStudios/Web-Chatbot-Image-Processor-WCIP.svg?style=social&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg%3D%3D&label=%F0%9F%91%80%20Watchers" alt="Watchers"></a>
     <a href="https://github.com/sponsors/ElektroStudios"><img src="https://img.shields.io/github/sponsors/ElektroStudios.svg?style=social&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg%3D%3D&label=%F0%9F%92%96%20Sponsors" alt="Sponsors"></a>&nbsp;
-    <a href="https://github.com/ElektroStudios/PROJECT_NAME/stargazers"><img src="https://img.shields.io/github/stars/ElektroStudios/PROJECT_NAME.svg?style=social&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg%3D%3D&label=%E2%AD%90%20Stars" alt="Stars"></a>
+    <a href="https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/stargazers"><img src="https://img.shields.io/github/stars/ElektroStudios/Web-Chatbot-Image-Processor-WCIP.svg?style=social&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg%3D%3D&label=%E2%AD%90%20Stars" alt="Stars"></a>
   <br>
   <br>
-    <a href="https://ci.appveyor.com/project/ElektroStudios/PROJECT_NAME"><img src="https://ci.appveyor.com/api/projects/status/github/ElektroStudios/PROJECT_NAME?svg=true" alt="AppVeyor CI"></a>
-    <a href="https://sonarcloud.io/summary/new_code?id=ElektroStudios_PROJECT_NAME"><img src="https://sonarcloud.io/api/project_badges/measure?project=ElektroStudios_PROJECT_NAME&metric=alert_status" alt="SonarCloud Quality Gate"></a>
-    <a href="https://github.com/ElektroStudios/PROJECT_NAME/releases/latest"><img src="https://img.shields.io/github/v/release/ElektroStudios/PROJECT_NAME" alt="Latest Release"></a>
+    <a href="https://ci.appveyor.com/project/ElektroStudios/Web-Chatbot-Image-Processor-WCIP"><img src="https://ci.appveyor.com/api/projects/status/github/ElektroStudios/Web-Chatbot-Image-Processor-WCIP?svg=true" alt="AppVeyor CI"></a>
+    <a href="https://sonarcloud.io/summary/new_code?id=ElektroStudios_Web-Chatbot-Image-Processor-WCIP"><img src="https://sonarcloud.io/api/project_badges/measure?project=ElektroStudios_Web-Chatbot-Image-Processor-WCIP&metric=alert_status" alt="SonarCloud Quality Gate"></a>
+    <a href="https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/releases/latest"><img src="https://img.shields.io/github/v/release/ElektroStudios/Web-Chatbot-Image-Processor-WCIP" alt="Latest Release"></a>
     <a href="https://learn.microsoft.com/en-us/dotnet/visual-basic/"><img src="https://img.shields.io/badge/language-VB.NET-purple.svg?logo=visualbasic" alt="Language"></a>
     <a href="https://learn.microsoft.com/en-us/windows/apps/"><img src="https://img.shields.io/badge/platform-Windows-lightgray.svg" alt="Platform"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/ElektroStudios/PROJECT_NAME" alt="License"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/ElektroStudios/Web-Chatbot-Image-Processor-WCIP" alt="License"></a>
   <br>
-    <a href="https://github.com/ElektroStudios/PROJECT_NAME/archive/HEAD.zip"><img src="https://img.shields.io/github/repo-size/ElektroStudios/PROJECT_NAME" alt="Repo size"></a>
-    <a href="https://somsubhra.github.io/github-release-stats/?username=ElektroStudios&repository=PROJECT_NAME"><img src="https://img.shields.io/github/downloads/ElektroStudios/PROJECT_NAME/total.svg?label=total%20downloads" alt="Total Downloads"></a>
-    <a href="https://github.com/ElektroStudios/PROJECT_NAME/commits"><img src="https://img.shields.io/github/last-commit/ElektroStudios/PROJECT_NAME" alt="Last commit"></a>
-    <a href="https://github.com/ElektroStudios/PROJECT_NAME/pulls"><img src="https://img.shields.io/github/issues-pr/ElektroStudios/PROJECT_NAME" alt="Pull Requests"></a>
-    <a href="https://github.com/ElektroStudios/PROJECT_NAME/issues?q=is%3Aissue+is%3Aopen"><img src="https://img.shields.io/github/issues/ElektroStudios/PROJECT_NAME?color=blue" alt="Open Issues"></a><a href="https://github.com/ElektroStudios/PROJECT_NAME/issues?q=is%3Aissue+is%3Aclosed"><img src="https://img.shields.io/github/issues-closed/ElektroStudios/PROJECT_NAME?label=&color=28a745" alt="Closed Issues"></a>
-    <a href="https://github.com/ElektroStudios/PROJECT_NAME/pulse"><img src="https://img.shields.io/badge/maintained-yes-green.svg" alt="Maintenance"></a>
+    <a href="https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/archive/HEAD.zip"><img src="https://img.shields.io/github/repo-size/ElektroStudios/Web-Chatbot-Image-Processor-WCIP" alt="Repo size"></a>
+    <a href="https://somsubhra.github.io/github-release-stats/?username=ElektroStudios&repository=Web-Chatbot-Image-Processor-WCIP"><img src="https://img.shields.io/github/downloads/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/total.svg?label=total%20downloads" alt="Total Downloads"></a>
+    <a href="https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/commits"><img src="https://img.shields.io/github/last-commit/ElektroStudios/Web-Chatbot-Image-Processor-WCIP" alt="Last commit"></a>
+    <a href="https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/pulls"><img src="https://img.shields.io/github/issues-pr/ElektroStudios/Web-Chatbot-Image-Processor-WCIP" alt="Pull Requests"></a>
+    <a href="https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/issues?q=is%3Aissue+is%3Aopen"><img src="https://img.shields.io/github/issues/ElektroStudios/Web-Chatbot-Image-Processor-WCIP?color=blue" alt="Open Issues"></a><a href="https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/issues?q=is%3Aissue+is%3Aclosed"><img src="https://img.shields.io/github/issues-closed/ElektroStudios/Web-Chatbot-Image-Processor-WCIP?label=&color=28a745" alt="Closed Issues"></a>
+    <a href="https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/pulse"><img src="https://img.shields.io/badge/maintained-yes-green.svg" alt="Maintenance"></a>
   <br>
   <br>
     <a href="https://en.wikipedia.org/wiki/Spanish_Empire"><img src="https://img.shields.io/badge/Made_in-Spain_%F0%9F%87%AA%F0%9F%87%B8-AA151B?style=flat" alt="Made in Spain"></a>
@@ -62,41 +62,55 @@ winforms
 
 ## 👋 Introduction
 
-INTRODUCTION TEXT
+**Web Chatbot Image Processor (WCIP)** is a Windows desktop application that queues local images for editing through the Gemini and ChatGPT web interfaces using [Playwright](https://playwright.dev/dotnet/). It keeps processing history and can save the generated images automatically.
+
+<p align="center">
+  <a href="https://gemini.google.com/"><img src="Source/WebChatbotImageProcessor/Assets/Providers/gemini.png" width="40" height="40" alt="Google Gemini logo"></a>&nbsp;
+  <a href="https://chatgpt.com/"><img src="Source/WebChatbotImageProcessor/Assets/Providers/chatgpt.png" width="40" height="40" alt="OpenAI ChatGPT logo"></a>
+</p>
+
+The active chatbot is identified by its logo next to the mode-switch button.
 
 ## 💡 Motivation
 
-MOTIVATION TEXT
+I developed WCIP to process large collections of images using web-based AI image editors without having to attach each image, submit the same prompt and download every result manually.
 
 ##### ⚡ The Real Question
-###### REAL QUESTION TEXT
+
+###### Why spend hours repeating the same image editing workflow manually when WCIP can manage the queue for you?
 
 ## 🖼️ Screenshots
 
-![screenshot](/Images/screenshot.png)
+![screenshot](/Images/screenshot_01.png)
 
 ## 🎦 Videos
 
-<!-- Download a recorded video by clicking [here](/Video/video.mp4) -->
-
-<!-- See a recorded video by clicking on the following button:
-[![PROJECT_NAME DEMO VIDEO](Images/demo_video.jpg)](https://www.youtube.com/watch?v=XXXXXXXXX)  -->
 
 ## 🤖 Features
 
-FEATURES TEXT
+- Batch image processing with a configurable prompt and separate Gemini and ChatGPT modes.
+- Persistent Chrome profiles, settings and processing history for each provider.
+- Optional folder scanning, subdirectory support and cancellable processing.
+- Automatic downloads and optional archival of successfully processed originals.
+- History review with sorting, selection, bulk status updates and database reset with backup.
+- Fast XXH3-128 file fingerprints using `System.IO.Hashing`.
+- Dark Windows Forms interface with image previews, activity log and configurable web selectors.
 
 ## ⚠️ Limitations
 
-LIMITATIONS TEXT
+- Requires access to the selected chatbot through Google Chrome. Account limits, content decisions and service restrictions still apply.
+- Changes to the chatbot websites may require updating selectors in Settings.
+- Image availability, generation quality and output resolution depend on the selected service.
 
 ## 📝 Requirements
 
-- Microsoft Windows OS.
+- Microsoft Windows 10 or 11 (x64).
+- [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0).
+- [Google Chrome](https://www.google.com/chrome/) and access to Gemini or ChatGPT.
 
 ## 🚀 Getting Started
 
-1. Navigate to the **[Releases page](https://github.com/ElektroStudios/PROJECT_NAME/releases/latest)**.
+1. Navigate to the **[Releases page](https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/releases/latest)**.
 2. Download the latest `.zip` archive or the `.exe` setup installer, depending on your preference.
 3. If you downloaded the `.zip` archive, extract its contents to your preferred directory.
    <br> 
@@ -113,11 +127,14 @@ Explore the complete list of changes, bug fixes, and improvements across differe
 
 This work relies on the following technologies, libraries or resources: 
 
- - [.NET Framework](https://dotnet.microsoft.com/en-us/download/dotnet-framework)
+ - [.NET](https://dotnet.microsoft.com/) and Windows Forms.
+ - [Microsoft Playwright](https://playwright.dev/dotnet/).
+ - [System.IO.Hashing](https://www.nuget.org/packages/System.IO.Hashing) and [xxHash](https://github.com/Cyan4973/xxHash).
+ - Google Gemini and OpenAI ChatGPT logos are used solely to identify the respective services. The marks belong to their respective owners; their inclusion does not imply affiliation or endorsement.
 
 ## 💪 Contributing
 
-Your contribution is highly appreciated!. If you have any ideas, suggestions, or encounter issues, feel free to open an issue by clicking [here](https://github.com/ElektroStudios/PROJECT_NAME/issues/new/choose). 
+Your contribution is highly appreciated!. If you have any ideas, suggestions, or encounter issues, feel free to open an issue by clicking [here](https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/issues/new/choose). 
 
 Your input helps make this Work better for everyone. Thank you for your support! 🚀
 
