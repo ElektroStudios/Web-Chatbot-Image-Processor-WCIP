@@ -62,14 +62,28 @@ winforms
 
 ## 👋 Introduction
 
-**Web Chatbot Image Processor (WCIP)** is a Windows desktop application that queues local images for editing through the Gemini and ChatGPT web interfaces using [Playwright](https://playwright.dev/dotnet/). It keeps processing history and can save the generated images automatically.
+**Web Chatbot Image Processor (WCIP)** is a Windows desktop application designed to automate batch AI-powered image editing through the web interfaces of **Google Gemini** and **OpenAI ChatGPT**, without requiring API keys or direct API integration.
 
-<p align="center">
-  <a href="https://gemini.google.com/"><img src="Source/WebChatbotImageProcessor/Assets/Providers/gemini.png" width="40" height="40" alt="Google Gemini logo"></a>&nbsp;
-  <a href="https://chatgpt.com/"><img src="Source/WebChatbotImageProcessor/Assets/Providers/chatgpt.png" width="40" height="40" alt="OpenAI ChatGPT logo"></a>
-</p>
+Imagine having hundreds or thousands of images that you want to transform, enhance, restore, or restyle using artificial intelligence. Normally, you would have to upload each image manually, enter your prompt, wait for the AI to generate the result, download it, and repeat the entire process for every single image.
 
-The active chatbot is identified by its logo next to the mode-switch button.
+**WCIP automates this entire repetitive workflow for you.**
+
+Simply select a folder containing your images, write a custom prompt describing how you want the AI to modify them, select your preferred chatbot, and start the processing queue.
+
+For each image, WCIP automatically:
+
+- Uploads the original image to the selected chatbot.
+- Submits your custom prompt together with the image.
+- Waits for the AI-generated result.
+- Downloads the resulting image.
+- Records the processing outcome and maintains a persistent history.
+- Moves on to the next image in the queue.
+
+Possible use cases include transforming digital illustrations into photorealistic images, restoring old photographs, enhancing image details, applying artistic styles, modifying backgrounds, or performing any other image-to-image transformation supported by the selected chatbot.
+
+WCIP interacts directly with the chatbot's web interface through Google Chrome using your existing account and its available image generation capabilities. All AI processing is performed remotely by the selected service, rather than by a locally installed AI model.
+
+**One folder. One prompt. Hundreds of images. No repetitive manual work.**
 
 ## 💡 Motivation
 
@@ -85,6 +99,7 @@ I developed WCIP to process large collections of images using web-based AI image
 
 ## 🎦 Videos
 
+![screenshot](/Images/demo_history.gif)
 
 ## 🤖 Features
 
@@ -93,7 +108,6 @@ I developed WCIP to process large collections of images using web-based AI image
 - Optional folder scanning, subdirectory support and cancellable processing.
 - Automatic downloads and optional archival of successfully processed originals.
 - History review with sorting, selection, bulk status updates and database reset with backup.
-- Fast XXH3-128 file fingerprints using `System.IO.Hashing`.
 - Dark Windows Forms interface with image previews, activity log and configurable web selectors.
 
 ## ⚠️ Limitations
@@ -106,7 +120,7 @@ I developed WCIP to process large collections of images using web-based AI image
 
 - Microsoft Windows 10 or 11 (x64).
 - [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0).
-- [Google Chrome](https://www.google.com/chrome/) and access to Gemini or ChatGPT.
+- [Google Chrome](https://www.google.com/chrome/) and access to [Gemini](https://gemini.google.com/app) or [ChatGPT](https://chatgpt.com/).
 
 ## 🚀 Getting Started
 
