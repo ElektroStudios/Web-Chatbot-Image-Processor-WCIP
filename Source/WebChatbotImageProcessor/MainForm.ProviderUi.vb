@@ -14,6 +14,9 @@ Imports System.Drawing.Drawing2D
 Imports System.Drawing.Imaging
 Imports System.IO
 Imports System.Windows.Forms
+Imports System.Threading
+
+Imports WebChatbotImageProcessor.Theming
 
 #End Region
 
@@ -25,6 +28,8 @@ Partial Public Class MainForm
     Private _logoProvider As ChatProvider?
     ''' <summary>Indicates that a provider switch is underway, preventing reentrant switches and tab focus restoration.</summary>
     Private _switchingProvider As Boolean
+    ''' <summary>The provider menu owned by the form's component container.</summary>
+    Private _providerMenu As DarkContextMenu
 
     ' The PNG files are already small, transparent, high-DPI-ready resources.
     ' Own only the currently displayed bitmap; the resource stream can close immediately.
@@ -34,15 +39,8 @@ Partial Public Class MainForm
     ''' <exception cref="ArgumentOutOfRangeException">The supplied provider is not supported.</exception>
     ''' <exception cref="InvalidOperationException">The selected provider logo resource is missing from the assembly.</exception>
     Friend Sub SetProviderLogo(provider As ChatProvider)
-        Dim resourceName As String
-        Select Case provider
-            Case ChatProvider.Gemini
-                resourceName = "WCIP.Providers.Gemini.png"
-            Case ChatProvider.ChatGPT
-                resourceName = "WCIP.Providers.ChatGPT.png"
-            Case Else
-                Throw New ArgumentOutOfRangeException(NameOf(provider))
-        End Select
+        Dim definition As ProviderDefinition = ProviderCatalog.ForProvider(provider)
+        Dim resourceName As String = definition.LogoResourceName
 
         If Me._logoProvider.HasValue AndAlso Me._logoProvider.Value = provider AndAlso Me._providerIcon.Image IsNot Nothing Then Return
         Dim replacement As Bitmap
@@ -70,7 +68,7 @@ Partial Public Class MainForm
         Dim previous As Image = Me._providerIcon.Image
         Me._providerIcon.Image = replacement
         Me._logoProvider = provider
-        Me._providerIcon.AccessibleName = $"{provider} logo"
+        Me._providerIcon.AccessibleName = $"{definition.DisplayName} logo"
         If previous IsNot Nothing Then previous.Dispose()
     End Sub
 
@@ -84,16 +82,38 @@ Partial Public Class MainForm
         Me._logoProvider = Nothing
     End Sub
 
-    ''' <summary>Starts a provider switch while preventing overlapping switch requests.</summary>
+    ''' <summary>Displays the available providers using the central catalog.</summary>
     ''' <param name="sender">The object that raised the event.</param>
     ''' <param name="e">The event data.</param>
     Private Sub BeginProviderSwitch(sender As Object, e As EventArgs)
-        If Me._active OrElse Me._closing Then Return
-        ' Changing providers can disable the focused button and move focus as a side effect.
-        ' Do not confuse those transient focus changes with intentional tab navigation.
+        If Me._active OrElse Me._closing OrElse Me._web Is Nothing OrElse Me._web.HasManualChrome Then Return
+        If Me._providerMenu Is Nothing Then
+            Me._providerMenu = New DarkContextMenu(Me.components) With {.Font = Me._providerButton.Font}
+            For Each definition As ProviderDefinition In ProviderCatalog.All
+                Dim item As New DarkMenuItem With {.Text = definition.DisplayName, .Tag = definition.Id,
+                    .ToolTipText = If(definition.SupportsQueue, $"Select {definition.DisplayName}", definition.CalibrationMessage)}
+                AddHandler item.Click, AddressOf Me.ProviderMenuItemClick
+                Me._providerMenu.Items.Add(item)
+            Next
+            Me._providerMenu.ShowItemToolTips = True
+        End If
+        For Each entry As ToolStripItem In Me._providerMenu.Items
+            Dim item As ToolStripMenuItem = DirectCast(entry, ToolStripMenuItem)
+            item.Checked = DirectCast(item.Tag, ChatProvider) = Me._provider
+        Next
+        Me._providerMenu.Show(Me._providerButton, New Point(0, Me._providerButton.Height))
+    End Sub
+
+    ''' <summary>Starts a switch to the chosen provider without overlapping existing operations.</summary>
+    ''' <param name="sender">The selected provider menu item.</param>
+    ''' <param name="e">The event data.</param>
+    Private Sub ProviderMenuItemClick(sender As Object, e As EventArgs)
+        If Me._active OrElse Me._closing OrElse Me._web Is Nothing OrElse Me._web.HasManualChrome Then Return
+        Dim provider As ChatProvider = DirectCast(DirectCast(sender, ToolStripMenuItem).Tag, ChatProvider)
+        If provider = Me._provider Then Return
         Me._switchingProvider = True
         Try
-            Me.BeginOperation(AddressOf Me.SwitchProviderAsync)
+            Me.BeginOperation(Function(token As CancellationToken) Me.SwitchProviderAsync(provider, token))
         Catch
             Me._switchingProvider = False
             Throw

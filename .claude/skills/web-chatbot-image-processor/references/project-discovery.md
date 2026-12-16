@@ -5,8 +5,8 @@
 | `Source/WebChatbotImageProcessor.sln` | Solution with the application and one regression project. |
 | `Source/WebChatbotImageProcessor/` | VB.NET .NET 8 Windows Forms application, Windows x64. |
 | `MainForm.vb`, `MainForm.Designer.vb`, `MainForm.*.vb` | Queue, UI, layout, provider state, history previews and deferred tab focus. |
-| `Models.vb` | Settings, ImageJob, HistoryStore, JSON persistence and fingerprints. |
-| `ChatbotWebClient.vb`, `ResponseClassifier.vb`, `ChatGPTChoiceGate.vb` | Browser operations, response classification and verification. |
+| `Models.vb`, `ProviderCatalog.vb`, `AppSettings.*.vb` | Provider registry, settings and selector migrations, ImageJob, HistoryStore, JSON persistence and fingerprints. |
+| `ChatbotWebClient.vb`, `ChatbotWebClient.*.vb`, `ResponseClassifier.vb`, `ChatGPTChoiceGate.vb` | Browser operations, response classification and verification. |
 | `ActivityLogWriter.vb`, `DownloadFileMover.vb`, `HistoryPreviewPair.vb`, `PreviewRenderer.vb` | Logging, file moves and image previews. |
 | `ChromeLocator.vb`, `AppDataMigration.vb` | Chrome discovery and compatible local-data migration. |
 | `Theming/` | Shared custom dark controls, glyphs and DPI-aware painting. |

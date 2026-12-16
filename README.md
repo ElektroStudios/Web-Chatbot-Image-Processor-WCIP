@@ -111,6 +111,7 @@ _These demos may show an earlier version of the application._
 
 - Batch image processing with a configurable prompt and separate Gemini and ChatGPT modes.
 - Persistent Chrome profiles, settings and processing history for each provider.
+- Grok and Meta AI modes for manual sign-in and Playwright selector recording (automatic processing is not implemented yet).
 - Optional folder scanning, subdirectory support and cancellable processing.
 - Automatic downloads and optional archival of successfully processed originals.
 - History review with sorting, selection, bulk status updates and database reset with backup.
@@ -120,6 +121,7 @@ _These demos may show an earlier version of the application._
 
 - Requires access to the selected chatbot through Google Chrome. Account limits, content decisions and service restrictions still apply.
 - Changes to the chatbot websites may require updating selectors in Settings.
+- Grok and Meta AI are currently calibration-only: use Codegen to record the browser workflow. Their queues remain disabled until provider-specific automation is implemented and verified.
 - Image availability, generation quality and output resolution depend on the selected service.
 
 ## 📝 Requirements
@@ -150,7 +152,7 @@ This work relies on the following technologies, libraries or resources:
  - [.NET](https://dotnet.microsoft.com/) and Windows Forms.
  - [Microsoft Playwright](https://playwright.dev/dotnet/).
  - [System.IO.Hashing](https://www.nuget.org/packages/System.IO.Hashing) and [xxHash](https://github.com/Cyan4973/xxHash).
- - Google Gemini and OpenAI ChatGPT logos are used solely to identify the respective services. The marks belong to their respective owners; their inclusion does not imply affiliation or endorsement.
+ - Google Gemini, OpenAI ChatGPT, Grok and Meta logos are used solely to identify the respective services. The marks belong to their respective owners; their inclusion does not imply affiliation or endorsement.
 
 ## 💪 Contributing
 

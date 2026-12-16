@@ -26,14 +26,7 @@ Friend Module AppPaths
     '''
     ''' <exception cref="ArgumentOutOfRangeException">The supplied provider is not supported.</exception>
     Private Function ProviderDirectory(provider As ChatProvider) As String
-        Select Case provider
-            Case ChatProvider.Gemini
-                Return Path.Combine(Root, "Gemini")
-            Case ChatProvider.ChatGPT
-                Return Path.Combine(Root, "ChatGPT")
-            Case Else
-                Throw New ArgumentOutOfRangeException(NameOf(provider))
-        End Select
+        Return Path.Combine(Root, ProviderCatalog.ForProvider(provider).DirectoryName)
     End Function
 
     ''' <summary>Gets the settings file path for the specified provider.</summary>
@@ -59,9 +52,13 @@ End Module
 ''' <summary>Identifies the selected chatbot provider.</summary>
 Public Enum ChatProvider
     ''' <summary>Uses Google Gemini and its dedicated application data.</summary>
-    Gemini
+    Gemini = 0
     ''' <summary>Uses OpenAI ChatGPT and its dedicated application data.</summary>
-    ChatGPT
+    ChatGPT = 1
+    ''' <summary>Uses the dedicated Grok profile and data.</summary>
+    Grok = 2
+    ''' <summary>Uses the dedicated Meta AI profile and data.</summary>
+    MetaAI = 3
 End Enum
 
 ''' <summary>Validates and trims selectors entered through the property grid.</summary>
@@ -91,7 +88,7 @@ Public NotInheritable Class NonEmptySelectorConverter
 End Class
 
 ''' <summary>Stores provider-specific configuration, selectors and queue preferences.</summary>
-Public Class AppSettings
+Partial Public Class AppSettings
     ''' <summary>Initializes a new instance of the <see cref="AppSettings"/> class.</summary>
     ''' <remarks>Initializes the default application settings.</remarks>
     Public Sub New()
@@ -100,8 +97,6 @@ Public Class AppSettings
     ''' <summary>The sentinel used for a selector that has not been configured.</summary>
     Public Const UnconfiguredSelector As String = "(Not configured)"
 
-    ''' <summary>Stock ChatGPT series scope selector, including counted and composite menu labels.</summary>
-    Friend Const ChatGPTDefaultSeriesScopeSelector As String = "text=/(?:\bimágenes\s+de\s+esta\s+serie\s*\(todas\)|\bimages\s+(?:in|of|from)\s+(?:this|the)\s+series\s*\(all\)|^\s*(?:\d+\s+)?(?:(?:todas\s+las\s+|las\s+)?imágenes\s+de\s+esta\s+serie|(?:all\s+)?images\s+(?:in|of|from)\s+(?:this|the)\s+series)\s*$)/i"
 
     ''' <summary>Determines whether a selector contains an actual configured value rather than the unconfigured marker.</summary>
     ''' <param name="value">The selector value to test, including Nothing or the unconfigured marker.</param>
@@ -129,127 +124,44 @@ Public Class AppSettings
     ''' <summary>Gets or sets the chatbot provider associated with these settings.</summary>
     <Browsable(False), JsonIgnore>
     Public Property Provider As ChatProvider = ChatProvider.Gemini
+    ''' <summary>Gets the registered definition for the current provider.</summary>
+    <Browsable(False), JsonIgnore>
+    Friend ReadOnly Property Definition As ProviderDefinition
+        Get
+            Return ProviderCatalog.ForProvider(Me.Provider)
+        End Get
+    End Property
     ''' <summary>Gets the home URL for the selected chatbot.</summary>
     <Browsable(False), JsonIgnore>
     Public ReadOnly Property HomeUrl As String
         Get
-            Return If(Me.Provider = ChatProvider.ChatGPT, "https://chatgpt.com/", GeminiUrl)
+            Return Me.Definition.HomeUrl
         End Get
     End Property
     ''' <summary>Checks whether a URL belongs to the active chatbot provider.</summary>
     ''' <param name="value">The URL to validate against the current provider.</param>
     ''' <returns>True if the URL is accepted for the current provider; otherwise, False.</returns>
     Friend Function IsProviderUrl(value As String) As Boolean
-        Dim uri As Uri = Nothing
-        Return Uri.TryCreate(value, UriKind.Absolute, uri) AndAlso uri.Scheme = Uri.UriSchemeHttps AndAlso String.Equals(uri.Host, New Uri(Me.HomeUrl).Host, StringComparison.OrdinalIgnoreCase)
+        Return Me.Definition.IsProviderUrl(value)
     End Function
     ''' <summary>Creates the default settings object for the specified provider.</summary>
     ''' <param name="provider">The chatbot provider whose settings, history or logo are required.</param>
     ''' <returns>A new settings object initialized with the provider's defaults.</returns>
     Friend Shared Function Defaults(provider As ChatProvider) As AppSettings
         Dim result As New AppSettings With {.Provider = provider}
-        If provider = ChatProvider.ChatGPT Then
-            For Each prop As System.Reflection.PropertyInfo In GetType(AppSettings).GetProperties()
-                If prop.Name.EndsWith("Selector", StringComparison.Ordinal) AndAlso prop.CanWrite Then prop.SetValue(result, UnconfiguredSelector)
+        Dim definition As ProviderDefinition = result.Definition
+        If definition.Workflow <> ProviderWorkflow.Gemini Then
+            ' Never inherit Gemini selectors for an unrelated website.
+            For Each prop As PropertyDescriptor In TypeDescriptor.GetProperties(result)
+                If prop.Name.EndsWith("Selector", StringComparison.Ordinal) AndAlso Not prop.IsReadOnly Then prop.SetValue(result, UnconfiguredSelector)
             Next
-            result.ApplyChatGPTSelectorDefaults()
-            result.OutputDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "ChatGPT Generated Images")
+            definition.UpgradeSelectors(result)
         End If
+        result.OutputDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), definition.OutputDirectoryName)
         result.NormalizeSelectors()
         Return result
     End Function
-    ''' <summary>Populates missing ChatGPT selectors and upgrades recognized stock defaults.</summary>
-    ''' <returns>True when a selector was updated; otherwise, False.</returns>
-    Friend Function ApplyChatGPTSelectorDefaults() As Boolean
-        If Me.Provider <> ChatProvider.ChatGPT Then Return False
-        Dim defaults As New Dictionary(Of String, String)(StringComparer.Ordinal) From {
-            {NameOf(NewChatSelector), "role=button[name=/^(Nuevo chat|New chat)$/i]"},
-            {NameOf(SidebarMenuSelector), "role=button[name=/^(Mostrar barra lateral|Show sidebar|Open sidebar)$/i]"},
-            {NameOf(EditorSelector), "role=textbox[name=/^(Pregunta a ChatGPT|Ask ChatGPT|Ask anything|Message ChatGPT)$/i]"},
-            {NameOf(AttachmentMenuSelector), "role=button[name=/^(Añadir archivos y más|Add files and more|Add attachments|Add files and tools)$/i]"},
-            {NameOf(UploadActionSelector), "role=button[name=/^(Añadir fotos y archivos|Add photos (?:and|&) files|Add files and photos|Upload files)\b/i]"},
-            {NameOf(SendSelector), "role=button[name=/^(Enviar|Send|Send message|Send prompt)$/i]"},
-            {NameOf(GeneratedImageSelector), "[data-testid='generated-image-preview'] img"},
-            {NameOf(DownloadSelector), "[data-testid='generated-image-gallery'] button[aria-label^='Compartir imagen generada' i], [data-testid='generated-image-gallery'] button[aria-label^='Share generated image' i], [role='menu'][aria-label='Compartir imagen generada' i]:not(:has(button[aria-label^='Compartir imagen generada' i])), [role='menu'][aria-label='Share generated image' i]:not(:has(button[aria-label^='Share generated image' i])), [data-testid='generated-image-gallery'] [role='menu'][aria-label^='Compartir imagen generada ' i]:not(:has(button[aria-label^='Compartir imagen generada' i])), [data-testid='generated-image-gallery'] [role='menu'][aria-label^='Share generated image ' i]:not(:has(button[aria-label^='Share generated image' i]))"},
-            {NameOf(DownloadDialogSelector), "role=dialog"},
-            {NameOf(DownloadDialogButtonSelector), "role=button[name=/^(Descargar|Download|Download image)$/i]"},
-            {NameOf(DownloadDialogCloseSelector), "role=button[name=/^(Cerrar diálogo|Close dialog|Close)$/i]"},
-            {NameOf(UserTurnSelector), "[data-testid^='conversation-turn-'][data-turn='user'], [data-testid^='conversation-turn-']:not([data-turn]):has([data-message-author-role='user']), article[data-turn='user']:not([data-testid^='conversation-turn-'], [data-testid^='conversation-turn-'] *):not(:has([data-testid^='conversation-turn-'])), article:not([data-turn], [data-testid^='conversation-turn-'], [data-testid^='conversation-turn-'] *):has([data-message-author-role='user']):not(:has([data-message-author-role='assistant'], [data-testid^='conversation-turn-']))"},
-            {NameOf(ResponseSelector), "[data-turn-key]:has([data-turn-transcript] [data-response-body])"},
-            {NameOf(AttachmentPreviewSelector), "button[aria-label^='Eliminar archivo' i]:visible, button[aria-label^='Quitar archivo' i]:visible, button[aria-label^='Eliminar imagen' i]:visible, button[aria-label^='Remove file' i]:visible, button[aria-label^='Remove attachment' i]:visible, button[aria-label^='Remove image' i]:visible, button[aria-label^='Eliminar adjunto' i]:visible, button[aria-label^='Quitar adjunto' i]:visible, button[aria-label^='Eliminar imagen adjunta' i]:visible, button[data-testid='remove-attachment-button']:visible, button[data-testid='remove-file-button']:visible"},
-            {NameOf(BusySelector), "button[data-testid='stop-button']:visible, button[aria-label='Detener generación' i]:visible, button[aria-label='Stop generating' i]:visible, button[aria-label='Stop generation' i]:visible, button[aria-label='Stop response' i]:visible"},
-            {NameOf(CompletionSelector), "[data-talvt-turn-state='complete']"},
-            {NameOf(NotificationSelector), "[role='alert']:visible, [role='status']:visible"},
-            {NameOf(ImageScopeSelector), "text=/^\s*(Esta imagen|This image|Only this image)\s*$/i"},
-            {NameOf(ImageSeriesScopeSelector), ChatGPTDefaultSeriesScopeSelector},
-            {NameOf(ImageChoiceSelector), "role=button[name=/^(Elegir imagen 1|Choose image 1|Select image 1|Pick image 1|(?:I )?Prefer image 1)$/i]"}
-        }
-        Dim changed As Boolean = False
-        ' Replace the inherited Gemini default in older ChatGPT settings only.
-        If String.Equals(Me.SidebarMenuSelector, "role=button[name=/^(Menú principal|Main menu)$/i]", StringComparison.Ordinal) Then
-            Me.SidebarMenuSelector = defaults(NameOf(SidebarMenuSelector))
-            changed = True
-        End If
-        ' Upgrade the previous stock selector only; do not overwrite user calibration.
-        Const previousPreview As String = "button[aria-label^='Eliminar archivo' i]:visible, button[aria-label^='Quitar archivo' i]:visible, button[aria-label^='Eliminar imagen' i]:visible, button[aria-label^='Remove file' i]:visible, button[aria-label^='Remove attachment' i]:visible, button[aria-label^='Remove image' i]:visible"
-        If String.Equals(Me.AttachmentPreviewSelector, previousPreview, StringComparison.Ordinal) Then
-            Me.AttachmentPreviewSelector = defaults(NameOf(AttachmentPreviewSelector))
-            changed = True
-        End If
-        If String.Equals(Me.UserTurnSelector, "[data-testid^='conversation-turn-'][data-turn='user'], [data-testid^='conversation-turn-']:not([data-turn]):has([data-message-author-role='user'])", StringComparison.Ordinal) Then
-            Me.UserTurnSelector = defaults(NameOf(UserTurnSelector))
-            changed = True
-        End If
-        If String.Equals(Me.ResponseSelector, "[data-testid^='conversation-turn-'][data-turn='assistant'], [data-testid^='conversation-turn-']:not([data-turn]):has([data-message-author-role='assistant'])", StringComparison.Ordinal) Then
-            Me.ResponseSelector = defaults(NameOf(ResponseSelector))
-            changed = True
-        End If
-        ' Migrate the previous stock ChatGPT selectors; preserve custom calibrations.
-        If String.Equals(Me.GeneratedImageSelector, "role=img[name=/^(Imagen generada|Generated image)/i]", StringComparison.Ordinal) Then
-            Me.GeneratedImageSelector = defaults(NameOf(GeneratedImageSelector))
-            changed = True
-        End If
-        If String.Equals(Me.DownloadSelector, "role=button[name=/^(Compartir imagen generada|Share generated image)$/i]", StringComparison.Ordinal) Then
-            Me.DownloadSelector = defaults(NameOf(DownloadSelector))
-            changed = True
-        End If
-        If String.Equals(Me.ResponseSelector, "[data-testid^='conversation-turn-'][data-turn='assistant'], [data-testid^='conversation-turn-']:not([data-turn]):has([data-message-author-role='assistant']), article[data-turn='assistant']:not([data-testid^='conversation-turn-'], [data-testid^='conversation-turn-'] *):not(:has([data-testid^='conversation-turn-'])), article:not([data-turn], [data-testid^='conversation-turn-'], [data-testid^='conversation-turn-'] *):has([data-message-author-role='assistant']):not(:has([data-message-author-role='user'], [data-testid^='conversation-turn-']))", StringComparison.Ordinal) Then
-            Me.ResponseSelector = defaults(NameOf(ResponseSelector))
-            changed = True
-        End If
-        If String.Equals(Me.CompletionSelector, "button[data-testid='copy-turn-action-button']:visible, button[aria-label='Copiar']:visible, button[aria-label='Copy']:visible, button[aria-label='Buena respuesta']:visible, button[aria-label='Good response']:visible", StringComparison.Ordinal) Then
-            Me.CompletionSelector = defaults(NameOf(CompletionSelector))
-            changed = True
-        End If
-        ' Migrate only exact previous stock values, not user-calibrated selectors.
-        Dim previousDefaults As New Dictionary(Of String, String)(StringComparer.Ordinal) From {
-            {NameOf(EditorSelector), "role=textbox[name=/^(Pregunta a ChatGPT|Ask ChatGPT)$/i]"},
-            {NameOf(DownloadSelector), "[data-testid='generated-image-gallery'] button[aria-label^='Compartir imagen generada' i], [data-testid='generated-image-gallery'] button[aria-label^='Share generated image' i]"},
-            {NameOf(AttachmentMenuSelector), "role=button[name=/^(Añadir archivos y más|Add files and more)$/i]"},
-            {NameOf(UploadActionSelector), "role=button[name=/^(Añadir fotos y archivos|Add photos and files)/i]"},
-            {NameOf(SendSelector), "role=button[name=/^(Enviar|Send)$/i]"},
-            {NameOf(DownloadDialogButtonSelector), "role=button[name=/^(Descargar|Download)$/i]"},
-            {NameOf(DownloadDialogCloseSelector), "role=button[name=/^(Cerrar diálogo|Close dialog)$/i]"},
-            {NameOf(BusySelector), "button[data-testid='stop-button']:visible, button[aria-label='Detener generación']:visible, button[aria-label='Stop generating']:visible"},
-            {NameOf(ImageScopeSelector), "text=/^\s*(Esta imagen|This image)\s*$/i"},
-            {NameOf(ImageSeriesScopeSelector), "text=/^\s*(?:(?:Todas las |Las )?imágenes de esta serie(?:\s*\(todas\))?|(?:All )?images (?:in|of|from) (?:this|the) series(?:\s*\(all\))?)\s*$/i"},
-            {NameOf(ImageChoiceSelector), "role=button[name=/^(Elegir imagen 1|Choose image 1|Select image 1|Pick image 1)$/i]"}
-        }
-        For Each entry As KeyValuePair(Of String, String) In defaults
-            Dim prop As PropertyDescriptor = TypeDescriptor.GetProperties(Me)(entry.Key)
-            Dim current As String = TryCast(prop.GetValue(Me), String)
-            Dim previous As String = Nothing
-            If Not SelectorConfigured(current) OrElse
-                (previousDefaults.TryGetValue(entry.Key, previous) AndAlso String.Equals(current, previous, StringComparison.Ordinal)) Then
-                prop.SetValue(Me, entry.Value)
-                changed = True
-            End If
-        Next
-        Return changed
-    End Function
 
-    ''' <summary>The default Gemini web application URL.</summary>
-    Public Const GeminiUrl As String = "https://gemini.google.com/app"
     ''' <summary>Gets or sets the folder containing input images.</summary>
     <Browsable(False)>
     Public Property SourceDirectory As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Source Images")
@@ -472,57 +384,6 @@ Public Class AppSettings
     <Category("Selectors"), Description("Visible live notifications, not the conversation body."), DisplayName("Notification selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
     Public Property NotificationSelector As String = "[role='alert']:visible, [role='status']:visible, mat-snack-bar-container:visible"
 
-    ''' <summary>Upgrades known Gemini selector defaults while retaining custom values.</summary>
-    ''' <returns>True when a stored selector was updated; otherwise, False.</returns>
-    Friend Function UpgradeSelectors() As Boolean
-        Dim defaults As New AppSettings()
-        Dim changed As Boolean = False
-        changed = Me.UpgradeStockSelector(NameOf(EditorSelector), defaults.EditorSelector,
-            "rich-textarea [contenteditable='true']:visible, .ql-editor[contenteditable='true']:visible",
-            "role=textbox[name=/Introduce una petición para|Enter a prompt|Type a prompt/i]") OrElse changed
-        changed = Me.UpgradeStockSelector(NameOf(SendSelector), defaults.SendSelector,
-            "button[aria-label='Send message']:visible, button[aria-label='Send prompt']:visible, button[aria-label='Send']:visible",
-            "role=button[name=/^(Enviar mensaje|Send message|Send prompt|Send)$/i]") OrElse changed
-        changed = Me.UpgradeStockSelector(NameOf(ResponseSelector), defaults.ResponseSelector,
-            "model-response") OrElse changed
-        changed = Me.UpgradeStockSelector(NameOf(AttachmentMenuSelector), defaults.AttachmentMenuSelector,
-            "button[aria-label='Open upload file menu']:visible, button[aria-label='Add files']:visible, button[aria-label='Upload files']:visible",
-            "role=button[name=/^(Abrir menú de subida de archivos|Abrir menú para subir archivos|Añadir archivos|Adjuntar archivos|Subir archivos|Open upload file menu|Add files|Upload files|Attach files)$/i]",
-            "role=button[name=/^(Subidas y herramientas|Uploads and tools|Upload files|Add files|Attach files)$/i]") OrElse changed
-        changed = Me.UpgradeStockSelector(NameOf(UploadActionSelector), defaults.UploadActionSelector,
-            "button:has-text('Upload files'):visible, [role='menuitem']:has-text('Upload files'):visible",
-            "button:has-text('Subir archivos'):visible, [role='menuitem']:has-text('Subir archivos'):visible, button:has-text('Upload files'):visible, [role='menuitem']:has-text('Upload files'):visible",
-            "role=menuitem[name=/^\s*(?:Archivos|Files|Upload files|Subir archivos)\b/i]",
-            "role=menuitem[name=/^Archivos\.\s*Documentos,\s*datos,|^Files\b|^Upload files\b/i]") OrElse changed
-        changed = Me.UpgradeStockSelector(NameOf(AttachmentPreviewSelector), defaults.AttachmentPreviewSelector,
-            "button[aria-label*='Remove file' i]:visible, button[aria-label*='Remove attachment' i]:visible, button[aria-label*='Remove image' i]:visible, button[aria-label*='Remove uploaded' i]:visible",
-            "[data-test-id='textarea-wrapper'] button[aria-label*='Remove' i]:visible, [data-test-id='textarea-wrapper'] button[aria-label*='Quitar' i]:visible, [data-test-id='textarea-wrapper'] button[aria-label*='Eliminar' i]:visible, button[aria-label*='Remove file' i]:visible, button[aria-label*='Remove attachment' i]:visible, button[aria-label*='Remove image' i]:visible, button[aria-label*='Quitar archivo' i]:visible, button[aria-label*='Quitar imagen' i]:visible, button[aria-label*='Eliminar archivo' i]:visible, button[aria-label*='Eliminar imagen' i]:visible",
-            "role=button[name=/^(Eliminar archivo adjunto|Remove attachment|Remove file)$/i]") OrElse changed
-        changed = Me.UpgradeStockSelector(NameOf(BusySelector), defaults.BusySelector,
-            "button[aria-label='Stop response']:visible, button[aria-label='Stop generating']:visible, button[aria-label='Stop']:visible",
-            "role=button[name=/^(Detener respuesta|Detener generación|Detener|Parar respuesta|Stop response|Stop generating|Stop)$/i]") OrElse changed
-        changed = Me.UpgradeStockSelector(NameOf(CompletionSelector), defaults.CompletionSelector,
-            "button[aria-label*='Good response' i]:visible, button[aria-label*='Bad response' i]:visible, button[aria-label='Copy']:visible, button[aria-label='Copy response']:visible",
-            "role=button[name=/^(Buena respuesta|Mala respuesta|Good response|Bad response)$/i]",
-            "role=button[name=/^(Buena respuesta|Mala respuesta|Respuesta buena|Respuesta mala|Me gusta|No me gusta|Copiar|Copiar respuesta|Good response|Bad response|Copy|Copy response)$/i]") OrElse changed
-        changed = Me.UpgradeStockSelector(NameOf(DownloadSelector), defaults.DownloadSelector,
-            "button[aria-label*='Download full size' i], button[title*='Download full size' i], [role='button'][aria-label*='Download full size' i]",
-            "role=button[name=/Descargar imagen a tamaño|Download full.size/i]") OrElse changed
-        Return changed
-    End Function
-
-    ''' <summary>Replaces a stored selector only when it exactly matches a recognized stock value.</summary>
-    ''' <param name="propertyName">Name of the selector property.</param>
-    ''' <param name="replacement">Current stock selector.</param>
-    ''' <param name="previousValues">Known previous stock selectors.</param>
-    ''' <returns>True when the property was updated; otherwise, False.</returns>
-    Private Function UpgradeStockSelector(propertyName As String, replacement As String, ParamArray previousValues As String()) As Boolean
-        Dim prop As PropertyDescriptor = TypeDescriptor.GetProperties(Me)(propertyName)
-        Dim current As String = TryCast(prop.GetValue(Me), String)
-        If Not previousValues.Contains(current, StringComparer.Ordinal) Then Return False
-        prop.SetValue(Me, replacement)
-        Return True
-    End Function
 End Class
 
 ''' <summary>Represents the processing state of an image job.</summary>

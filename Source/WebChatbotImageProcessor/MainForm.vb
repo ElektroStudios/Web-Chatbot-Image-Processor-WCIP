@@ -136,6 +136,10 @@ Partial Public Class MainForm
         Me.RefreshHistory()
         Me.Log("Ready. Persistent data: " & AppPaths.Root)
         Me.Log("If not signed in, click Sign in (normal Chrome). Close that browser before Open Chrome or Start queue.")
+        If Not Me._settings.Definition.SupportsQueue Then
+            Me._status.Text = Me._settings.Definition.CalibrationMessage
+            Me.Log(Me._status.Text)
+        End If
     End Sub
 
     ''' <summary>Loads and upgrades the selected provider's settings and history from their dedicated files.</summary>
@@ -145,7 +149,7 @@ Partial Public Class MainForm
         loaded.Provider = provider
         loaded.NormalizeSelectors()
         If String.IsNullOrWhiteSpace(loaded.Prompt) Then loaded.Prompt = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Prompt.txt"), New System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier:=False))
-        Dim selectorsChanged As Boolean = If(provider = ChatProvider.Gemini, loaded.UpgradeSelectors(), loaded.ApplyChatGPTSelectorDefaults())
+        Dim selectorsChanged As Boolean = loaded.Definition.UpgradeSelectors(loaded)
         If selectorsChanged Then JsonStore.Write(AppPaths.SettingsFor(provider), loaded)
         Dim history As New HistoryStore(provider)
         Me._settings = loaded
@@ -173,22 +177,25 @@ Partial Public Class MainForm
         Me._properties.SelectedObject = Me._settings
         Me._previewTimer.Interval = Math.Clamp(Me._settings.PreviewDebounceMilliseconds, 1, 600000)
         Me._historyPreviewTimer.Interval = Me._previewTimer.Interval
-        Me._providerButton.Text = "Chatbot: " & Me._provider.ToString() & " — Change &mode"
+        Dim definition As ProviderDefinition = Me._settings.Definition
+        Me._providerButton.Text = "Chatbot: " & definition.DisplayName & " — Change &mode"
         Me.SetProviderLogo(Me._provider)
-        Me.note.Text = Me._provider.ToString() & " settings. Use Codegen to record selectors. (Not configured) means a selector has not been set."
+        Me.note.Text = If(definition.SupportsQueue,
+            definition.DisplayName & " settings. Use Codegen to record selectors. (Not configured) means a selector has not been set.",
+            definition.CalibrationMessage)
     End Sub
 
-    ''' <summary>Saves the outgoing settings, closes the managed browser and loads the other provider's independent state.</summary>
+    ''' <summary>Saves the outgoing settings, closes the managed browser and loads the selected provider's independent state.</summary>
+    ''' <param name="provider">The provider selected from the provider menu.</param>
     ''' <param name="token">The cancellation token used to observe a request to stop the operation.</param>
     ''' <returns>A task that represents completion of the asynchronous operation.</returns>
     '''
     ''' <exception cref="OperationCanceledException">Cancellation has been requested.</exception>
-    Private Async Function SwitchProviderAsync(token As CancellationToken) As Task
+    Private Async Function SwitchProviderAsync(provider As ChatProvider, token As CancellationToken) As Task
         Me.SaveSettings()
         Await Me._web.CloseAsync().ConfigureAwait(True)
         token.ThrowIfCancellationRequested()
-        Dim nextProvider As ChatProvider = If(Me._provider = ChatProvider.Gemini, ChatProvider.ChatGPT, ChatProvider.Gemini)
-        Me.LoadProviderData(nextProvider)
+        Me.LoadProviderData(provider)
         JsonStore.Write(AppPaths.ModeFile, Me._provider.ToString())
         Me._currentJobs.Clear()
         Me.CancelPreview()
@@ -198,7 +205,10 @@ Partial Public Class MainForm
         Me.SetPreviewImage(Nothing)
         Me.ResetHistoryBinding()
         Me.ApplyProviderSettings()
-        Me._status.Text = Me._provider.ToString() & " mode selected. Use Sign in (normal Chrome) if needed, then Open Chrome or Codegen."
+        Dim definition As ProviderDefinition = Me._settings.Definition
+        Me._status.Text = If(definition.SupportsQueue,
+            definition.DisplayName & " mode selected. Use Sign in (normal Chrome) if needed, then Open Chrome or Codegen.",
+            definition.CalibrationMessage)
         Me.Log(Me._status.Text)
         Me.RefreshHistory()
     End Function
@@ -236,7 +246,7 @@ Partial Public Class MainForm
     ''' <summary>Assigns descriptive tooltips to the main form action buttons.</summary>
     Private Sub ConfigureButtonToolTips()
         Dim help As New ToolTip(Me.components) With {.ShowAlways = True}
-        help.SetToolTip(Me._providerButton, "Switch between Gemini and ChatGPT. Each provider has separate settings, history and Chrome profile.")
+        help.SetToolTip(Me._providerButton, "Select a chatbot. Each provider has separate settings, history and Chrome profile.")
         help.SetToolTip(Me._chromeBrowse, "Browse for the Google Chrome executable.")
         help.SetToolTip(Me._sourceBrowse, "Browse for the folder containing source images.")
         help.SetToolTip(Me._outputBrowse, "Browse for the folder where generated images are downloaded.")
@@ -392,6 +402,7 @@ Partial Public Class MainForm
     ''' <exception cref="DirectoryNotFoundException">The configured source directory does not exist.</exception>
     ''' <exception cref="InvalidOperationException">The selected paths or other required queue settings are invalid.</exception>
     Private Sub ValidateQueueSettings()
+        Me._settings.Definition.EnsureQueueSupported()
         If Not Directory.Exists(Me._settings.SourceDirectory) Then Throw New DirectoryNotFoundException(Me._settings.SourceDirectory)
         If String.IsNullOrWhiteSpace(Me._settings.Prompt) Then Throw New InvalidOperationException("Prompt is empty.")
         If Me._settings.MoveOriginals Then
@@ -407,7 +418,7 @@ Partial Public Class MainForm
             If Not AppSettings.SelectorConfigured(selector) Then Throw New InvalidOperationException("Required selector missing for " & Me._provider.ToString() & ". Use Codegen and Settings before starting the queue.")
         Next
         If Not AppSettings.SelectorConfigured(Me._settings.DirectFileInputSelector) AndAlso (Not AppSettings.SelectorConfigured(Me._settings.AttachmentMenuSelector) OrElse Not AppSettings.SelectorConfigured(Me._settings.UploadActionSelector)) Then Throw New InvalidOperationException("Configure the file input or the attachment menu and upload action in Settings.")
-        If Me._provider = ChatProvider.ChatGPT AndAlso Me._settings.AutoDownload Then
+        If Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT AndAlso Me._settings.AutoDownload Then
             For Each selector As String In New String() {Me._settings.DownloadDialogSelector, Me._settings.DownloadDialogButtonSelector, Me._settings.DownloadDialogCloseSelector}
                 If Not AppSettings.SelectorConfigured(selector) Then Throw New InvalidOperationException("Configure the ChatGPT image download dialog controls in Settings.")
             Next
@@ -514,7 +525,7 @@ Partial Public Class MainForm
         Dim manualOpen As Boolean = Me._web.HasManualChrome
         Dim canStart As Boolean = Not Me._active AndAlso Not manualOpen
         Me._providerButton.Enabled = canStart
-        Me._start.Enabled = canStart
+        Me._start.Enabled = canStart AndAlso Me._settings IsNot Nothing AndAlso Me._settings.Definition.SupportsQueue
         Me._signIn.Enabled = canStart
         Me._chrome.Enabled = canStart
         Me._codegen.Enabled = canStart
@@ -699,6 +710,7 @@ Partial Public Class MainForm
     ''' <exception cref="OperationCanceledException">Cancellation has been requested.</exception>
     ''' <exception cref="InvalidOperationException">Conversation state changed unexpectedly or the expected response is not available for download.</exception>
     Private Async Function RunQueueAsync(token As CancellationToken) As Task
+        Me._settings.Definition.EnsureQueueSupported()
         Me.CancelPreview()
         Me._previewPath = ""
         Me._preview.AccessibleDescription = ""
@@ -822,7 +834,7 @@ Partial Public Class MainForm
                     beforeResponses = Await Me._web.ResponseCountAsync().ConfigureAwait(True)
                     beforeUsers = Await Me._web.UserTurnCountAsync().ConfigureAwait(True)
                     ' ChatGPT response keys are checked independently of its unverified user-turn markup.
-                    Dim unexpectedUsers As Boolean = If(Me._provider = ChatProvider.ChatGPT, beforeUsers > Me._turns, beforeUsers <> Me._turns)
+                    Dim unexpectedUsers As Boolean = If(Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT, beforeUsers > Me._turns, beforeUsers <> Me._turns)
                     If beforeResponses <> Me._turns OrElse unexpectedUsers Then Throw New InvalidOperationException("Conversation changed unexpectedly. Do not send messages manually while queue is running.")
                     ' No send has occurred yet: an attachment failure leaves the job pending.
                     Await Me._web.PrepareAsync(job.FilePath, Me._settings.Prompt, token).ConfigureAwait(True)
@@ -1023,7 +1035,7 @@ Partial Public Class MainForm
         Dim conversationUrl As String = Me._web.CurrentUrl
         Dim beforeResponses As Integer = Await Me._web.ResponseCountAsync().ConfigureAwait(True)
         Dim beforeUsers As Integer = Await Me._web.UserTurnCountAsync().ConfigureAwait(True)
-        Dim unexpectedUsers As Boolean = If(Me._provider = ChatProvider.ChatGPT, beforeUsers > Me._turns, beforeUsers <> Me._turns)
+        Dim unexpectedUsers As Boolean = If(Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT, beforeUsers > Me._turns, beforeUsers <> Me._turns)
         If beforeResponses <> Me._turns OrElse unexpectedUsers Then Throw New InvalidOperationException("Conversation changed unexpectedly. Do not send messages manually while queue is running.")
         Dim followUpResult As GenerationResult
         Try
@@ -1048,7 +1060,7 @@ Partial Public Class MainForm
                 ' Uploading may take time. Do not send into a different conversation or turn.
                 If Not String.Equals(conversationUrl, Me._web.CurrentUrl, StringComparison.Ordinal) OrElse
                     Await Me._web.ResponseCountAsync().ConfigureAwait(True) <> beforeResponses OrElse
-                    (Me._provider = ChatProvider.Gemini AndAlso Await Me._web.UserTurnCountAsync().ConfigureAwait(True) <> beforeUsers) Then
+                    (Me._settings.Definition.Workflow = ProviderWorkflow.Gemini AndAlso Await Me._web.UserTurnCountAsync().ConfigureAwait(True) <> beforeUsers) Then
                     Throw New InvalidOperationException("Conversation changed during follow-up preparation. No follow-up was sent.")
                 End If
             End If
