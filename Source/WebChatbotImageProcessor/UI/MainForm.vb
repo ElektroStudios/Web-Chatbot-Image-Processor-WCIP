@@ -145,8 +145,7 @@ Partial Public Class MainForm
     ''' <summary>Loads and upgrades the selected provider's settings and history from their dedicated files.</summary>
     ''' <param name="provider">The chatbot provider whose settings, history or logo are required.</param>
     Private Sub LoadProviderData(provider As ChatProvider)
-        Dim loaded As AppSettings = JsonStore.Read(AppPaths.SettingsFor(provider), AppSettings.Defaults(provider))
-        loaded.Provider = provider
+        Dim loaded As AppSettings = JsonStore.ReadSettings(AppPaths.SettingsFor(provider), provider)
         loaded.NormalizeSelectors()
         If String.IsNullOrWhiteSpace(loaded.Prompt) Then loaded.Prompt = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Prompt.txt"), New System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier:=False))
         Dim selectorsChanged As Boolean = loaded.Definition.UpgradeSelectors(loaded)

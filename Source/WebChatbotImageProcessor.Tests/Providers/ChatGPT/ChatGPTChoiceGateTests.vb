@@ -140,17 +140,17 @@ Public NotInheritable Class ChatGPTChoiceGateTests
         Dim expected As String = settings.DownloadSelector
         settings.DownloadSelector = "[data-testid='generated-image-gallery'] button[aria-label^='Compartir imagen generada' i], [data-testid='generated-image-gallery'] button[aria-label^='Share generated image' i]"
         settings.ImageSeriesScopeSelector = AppSettings.Defaults(ChatProvider.Gemini).ImageSeriesScopeSelector
-        Xunit.Assert.True(settings.ApplyChatGPTSelectorDefaults())
+        Xunit.Assert.True(settings.Definition.UpgradeSelectors(settings))
         Xunit.Assert.Equal(expected, settings.DownloadSelector)
         Xunit.Assert.True(AppSettings.SelectorConfigured(settings.ImageSeriesScopeSelector))
-        Xunit.Assert.False(settings.ApplyChatGPTSelectorDefaults())
+        Xunit.Assert.False(settings.Definition.UpgradeSelectors(settings))
         settings.ImageSeriesScopeSelector = "text=/^\s*(?:(?:Todas las |Las )?imágenes de esta serie(?:\s*\(todas\))?|(?:All )?images (?:in|of|from) (?:this|the) series(?:\s*\(all\))?)\s*$/i"
-        Xunit.Assert.True(settings.ApplyChatGPTSelectorDefaults())
+        Xunit.Assert.True(settings.Definition.UpgradeSelectors(settings))
         Xunit.Assert.Equal(AppSettings.ChatGPTDefaultSeriesScopeSelector, settings.ImageSeriesScopeSelector)
-        Xunit.Assert.False(settings.ApplyChatGPTSelectorDefaults())
+        Xunit.Assert.False(settings.Definition.UpgradeSelectors(settings))
         settings.ImageSeriesScopeSelector = "button[data-testid='custom-series']"
         settings.DownloadSelector = "button[data-testid='custom-share']"
-        Xunit.Assert.False(settings.ApplyChatGPTSelectorDefaults())
+        Xunit.Assert.False(settings.Definition.UpgradeSelectors(settings))
         Xunit.Assert.Equal("button[data-testid='custom-series']", settings.ImageSeriesScopeSelector)
         Xunit.Assert.Equal("button[data-testid='custom-share']", settings.DownloadSelector)
     End Sub

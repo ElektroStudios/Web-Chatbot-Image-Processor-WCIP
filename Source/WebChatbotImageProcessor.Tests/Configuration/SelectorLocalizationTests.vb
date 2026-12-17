@@ -273,7 +273,7 @@ Public NotInheritable Class SelectorLocalizationTests
     ''' <param name="settings">In-memory settings instance.</param>
     ''' <returns>True when a selector changed; otherwise, False.</returns>
     Private Shared Function Upgrade(settings As AppSettings) As Boolean
-        Return If(settings.Provider = ChatProvider.Gemini, settings.UpgradeSelectors(), settings.ApplyChatGPTSelectorDefaults())
+        Return settings.Definition.UpgradeSelectors(settings)
     End Function
 
 End Class

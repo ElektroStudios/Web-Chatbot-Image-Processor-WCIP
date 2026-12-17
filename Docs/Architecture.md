@@ -21,16 +21,18 @@ The solution is `Source/WebChatbotImageProcessor.sln`. The application targets V
 
 ## Where provider settings live
 
-`Configuration/AppSettings.vb` defines the persisted settings schema, common queue/timing properties, selector properties and their initial values (including the original Gemini defaults). `Providers/ProviderCatalog.vb` associates each provider with its home URL, data directory, default output folder and workflow.
+`Configuration/AppSettings.vb` defines the persisted settings schema and common queue/timing properties. Selector properties start unconfigured; the selected provider supplies their stock values. `Configuration/ProviderSelectorSettings.vb` is the single engine for initializing and migrating selector values. The `ProviderCatalog` registers each provider's configuration contract, home URL, data directory, default output folder and independent browser workflow. `ProviderDefinition.vb` and `ProviderWorkflow.vb` contain the shared metadata types.
 
 | Provider | Selector defaults and migrations | Browser workflow |
 | :--- | :--- | :--- |
-| Gemini | `Providers/Gemini/AppSettings.Gemini.vb` (plus common initial values) | `ChatbotWebClient.Gemini.vb` |
+| Gemini | `Providers/Gemini/AppSettings.Gemini.vb` | `ChatbotWebClient.Gemini.vb` |
 | ChatGPT | `Providers/ChatGPT/AppSettings.ChatGPT.vb` | `ChatbotWebClient.ChatGPT.vb` |
-| Grok | `Providers/Grok/DirectImageProfile.Grok.vb` | `Providers/DirectImage/ChatbotWebClient.DirectImage.vb` |
-| Meta AI | `Providers/MetaAI/DirectImageProfile.MetaAI.vb` | Shared direct-image workflow and `Providers/MetaAI/ChatbotWebClient.MetaAI.vb` |
+| Grok | `Providers/Grok/AppSettings.Grok.vb` | `Providers/DirectImage/ChatbotWebClient.DirectImage.vb` |
+| Meta AI | `Providers/MetaAI/AppSettings.MetaAI.vb` | Shared direct-image workflow and `Providers/MetaAI/ChatbotWebClient.MetaAI.vb` |
 
-Grok and Meta AI do not need duplicate `AppSettings` classes. Their `DirectImageProfile` partial files contain distinct default selectors and DOM identity attributes; the common profile applies those defaults. The provider catalog directs configuration migration to the appropriate implementation. Non-Gemini defaults clear inherited selectors before applying the registered provider's values.
+All four provider-specific `AppSettings` partial files define a stock selector dictionary and a dictionary of exact legacy values. The common engine applies these definitions; it does not switch on provider or browser workflow. Each `DirectImageProfile.<Provider>.vb` now contains only internal DOM identity attributes and response body information for the shared direct-image workflow. It is not responsible for configurable selector defaults or migrations.
+
+`AppSettings.Defaults(provider)` creates a fully initialized settings instance for that provider, including its default output directory. `JsonStore.ReadSettings` uses the same factory during deserialization: saved properties take precedence, while absent properties retain the selected provider's defaults rather than inheriting Gemini's selectors. The parameterless constructor remains Gemini-compatible for existing callers. The provider-local JSON paths and property names are unchanged. Existing custom selector values are preserved; recognized previous stock values are migrated. For compatibility, Gemini retains explicitly unconfigured stock selectors during migration, whereas the other three providers restore their stock values in that case. Restore defaults uses the same provider factory for the PropertyGrid.
 
 ## Build and tests
 

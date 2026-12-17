@@ -113,4 +113,4 @@ Selectors identify elements in the provider's website. The property names below 
 | Image choice (first image) selector | ChatGPT only: button that picks the first image when ChatGPT offers two images to choose from (Which image do you like more?). The app waits for a complete response and confirms the preference before downloading. Not configured = do nothing. |
 | Notification selector | Visible live notifications, not the conversation body. |
 
-The provider's stock selectors are defined in the corresponding source files described in [Source Code Organization](Architecture.md). The shared profile supports defaults/migrations without replacing arbitrary calibrated values. Do not copy all selectors between providers.
+The provider's stock selectors are defined in the corresponding source files described in [Source Code Organization](Architecture.md). All four `AppSettings.<Provider>.vb` files use the common selector configuration engine. Missing JSON properties inherit only the selected provider’s defaults; exact legacy stock values are migrated without replacing arbitrary calibrated values. Do not copy all selectors between providers.

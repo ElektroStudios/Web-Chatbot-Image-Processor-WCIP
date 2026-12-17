@@ -5,8 +5,8 @@
 | `Source/WebChatbotImageProcessor.sln` | Solution with the application and one regression project. |
 | `Source/WebChatbotImageProcessor/` | VB.NET .NET 8 Windows Forms application, Windows x64. |
 | `UI/` | Forms, layout, provider UI, history previews, display formatting and themed controls. |
-| `Configuration/` | Shared AppSettings and selector conversion. |
-| `Providers/` | Provider catalog, identifiers and provider-specific selectors and browser partial classes; shared direct-image workflow in `Providers/DirectImage/`. |
+| `Configuration/` | Shared AppSettings, ProviderSelectorSettings engine and selector conversion. |
+| `Providers/` | Provider catalog, metadata, workflow identifiers and matching `AppSettings.<Provider>.vb` files for all four providers; shared direct-image workflow and internal DOM contracts in `Providers/DirectImage/` and provider folders. |
 | `Browser/` | Shared Playwright client, Chrome discovery and response classification. |
 | `History/` | Image jobs, job status, history store and fingerprints. |
 | `Persistence/` | JSON storage, provider-specific data paths and compatible data migration. |

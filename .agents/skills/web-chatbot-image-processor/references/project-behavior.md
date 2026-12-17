@@ -2,7 +2,7 @@
 
 ## Provider and browser isolation
 
-All providers use separate settings, history and dedicated Chrome profiles. The selected provider persists. Provider changes close the controlled browser, save current settings and load the selected provider's data. Register provider metadata in `ProviderCatalog`; keep unverified workflows calibration-only and never inherit another website's selectors or automation. Do not mix profile directories or history. Keep normal sign-in manual and respect browser and service restrictions. Use local fixtures for regression tests; do not send live requests as ordinary tests.
+All providers use separate settings, history and dedicated Chrome profiles. The selected provider persists. Provider changes close the controlled browser, save current settings and load the selected provider's data. Register provider metadata and selector configuration contracts in `ProviderCatalog`; keep stock selectors and exact legacy migrations in each `AppSettings.<Provider>.vb` and use `ProviderSelectorSettings` for application. Load settings through `JsonStore.ReadSettings` so missing properties use provider-local defaults. Keep internal DOM identity profiles separate from user-editable settings. Keep unverified workflows calibration-only and never inherit another website's selectors or automation. Do not mix profile directories or history. Keep normal sign-in manual and respect browser and service restrictions. Use local fixtures for regression tests; do not send live requests as ordinary tests.
 
 ## Browser selector calibration and dynamic DOM
 

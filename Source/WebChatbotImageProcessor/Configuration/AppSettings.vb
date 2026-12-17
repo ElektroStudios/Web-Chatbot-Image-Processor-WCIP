@@ -20,8 +20,18 @@ Imports System.Text.Json.Serialization
 ''' <summary>Stores provider-specific configuration, selectors and queue preferences.</summary>
 Partial Public Class AppSettings
     ''' <summary>Initializes a new instance of the <see cref="AppSettings"/> class.</summary>
-    ''' <remarks>Initializes the default application settings.</remarks>
+    ''' <remarks>Initializes Gemini settings for compatibility with the parameterless constructor.</remarks>
     Public Sub New()
+        Me.New(ChatProvider.Gemini)
+    End Sub
+
+    ''' <summary>Initializes the common settings with the selected provider's stock values.</summary>
+    ''' <param name="provider">The provider owning this settings instance.</param>
+    Private Sub New(provider As ChatProvider)
+        Me.Provider = provider
+        Dim definition As ProviderDefinition = Me.Definition
+        definition.SelectorSettings.Initialize(Me)
+        Me.OutputDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), definition.OutputDirectoryName)
     End Sub
 
     ''' <summary>The sentinel used for a selector that has not been configured.</summary>
@@ -75,21 +85,10 @@ Partial Public Class AppSettings
         Return Me.Definition.IsProviderUrl(value)
     End Function
     ''' <summary>Creates the default settings object for the specified provider.</summary>
-    ''' <param name="provider">The chatbot provider whose settings, history or logo are required.</param>
+    ''' <param name="provider">The provider whose default settings are required.</param>
     ''' <returns>A new settings object initialized with the provider's defaults.</returns>
     Friend Shared Function Defaults(provider As ChatProvider) As AppSettings
-        Dim result As New AppSettings With {.Provider = provider}
-        Dim definition As ProviderDefinition = result.Definition
-        If definition.Workflow <> ProviderWorkflow.Gemini Then
-            ' Never inherit Gemini selectors for an unrelated website.
-            For Each prop As PropertyDescriptor In TypeDescriptor.GetProperties(result)
-                If prop.Name.EndsWith("Selector", StringComparison.Ordinal) AndAlso Not prop.IsReadOnly Then prop.SetValue(result, UnconfiguredSelector)
-            Next
-            definition.UpgradeSelectors(result)
-        End If
-        result.OutputDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), definition.OutputDirectoryName)
-        result.NormalizeSelectors()
-        Return result
+        Return New AppSettings(provider)
     End Function
 
     ''' <summary>Gets or sets the folder containing input images.</summary>
@@ -97,7 +96,7 @@ Partial Public Class AppSettings
     Public Property SourceDirectory As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Source Images")
     ''' <summary>Gets or sets the destination folder for downloaded images.</summary>
     <Browsable(False)>
-    Public Property OutputDirectory As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Generated AI Images")
+    Public Property OutputDirectory As String
     ''' <summary>Gets or sets the main image-generation request.</summary>
     <Browsable(False)>
     Public Property Prompt As String = ""
@@ -209,10 +208,10 @@ Partial Public Class AppSettings
     Public Property PreviewDebounceMilliseconds As Integer = 180
     ''' <summary>Optional new conversation control used if direct navigation cannot confirm a fresh conversation.</summary>
     <Category("Selectors"), Description("Fallback new conversation control used when direct navigation fails."), DisplayName("New conversation selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property NewChatSelector As String = "[data-test-id='overflow-container'] >> role=link[name=/Nueva conversación|New chat|New conversation/i]"
+    Public Property NewChatSelector As String = UnconfiguredSelector
     ''' <summary>Optional control that opens the sidebar when the new conversation control is hidden.</summary>
     <Category("Selectors"), Description("Fallback control used to open the sidebar when necessary."), DisplayName("Sidebar menu selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property SidebarMenuSelector As String = "role=button[name=/^(Menú principal|Main menu)$/i]"
+    Public Property SidebarMenuSelector As String = UnconfiguredSelector
     ''' <summary>Optional unique input[type=file] for direct attachment; if not configured, use the captured file chooser via the upload menu.</summary>
     <Category("Selectors"), Description("Optional unique input[type=file] for direct attachment; if not configured, use the captured file chooser via the upload menu."), DisplayName("Direct file input selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
     Public Property DirectFileInputSelector As String = UnconfiguredSelector
@@ -261,37 +260,37 @@ Partial Public Class AppSettings
     Public Property ImageModeSelector As String = UnconfiguredSelector
     ''' <summary>Unique visible prompt editor.</summary>
     <Category("Selectors"), Description("Unique visible prompt editor."), DisplayName("Prompt editor selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property EditorSelector As String = "role=textbox[name=/Introduce una petición para|Enter (?:a|your) prompt|Type (?:a|your) prompt|Ask Gemini/i]"
+    Public Property EditorSelector As String = UnconfiguredSelector
     ''' <summary>Attachment menu button (recorded: Subidas y herramientas).</summary>
     <Category("Selectors"), Description("Attachment menu button (recorded: Subidas y herramientas)."), DisplayName("Attachment menu selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property AttachmentMenuSelector As String = "role=button[name=/^(Subidas y herramientas|Uploads? and tools|Abrir menú de subida de archivos|Abrir menú para subir archivos|Añadir archivos|Adjuntar archivos|Subir archivos|Open upload file menu|Add files|Upload files|Attach files|Add files and tools)$/i]"
+    Public Property AttachmentMenuSelector As String = UnconfiguredSelector
     ''' <summary>File upload menu action (recorded: Archivos. Documentos, datos,).</summary>
     <Category("Selectors"), Description("File upload menu action (recorded: Archivos. Documentos, datos,)."), DisplayName("Upload action selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property UploadActionSelector As String = "role=menuitem[name=/^\s*(?:Archivos|Files|Upload files|Subir archivos|Upload a file|Choose files|Upload from device)\b/i]"
+    Public Property UploadActionSelector As String = UnconfiguredSelector
     ''' <summary>Visible attachment confirmation control. ChatGPT also checks attachment evidence inside the prompt composer. No request is sent without confirmation.</summary>
     <Category("Selectors"), Description("Visible attachment confirmation control. ChatGPT also checks attachment evidence inside the prompt composer. No request is sent without confirmation."), DisplayName("Attachment preview selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property AttachmentPreviewSelector As String = "role=button[name=/^(Eliminar archivo adjunto|Remove attachment|Remove file|Remove attached file|Remove image|Remove uploaded file|Delete attachment)$/i]"
+    Public Property AttachmentPreviewSelector As String = UnconfiguredSelector
     ''' <summary>Gets or sets the Playwright selector for the send control.</summary>
     <Category("Selectors"), DisplayName("Send button selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property SendSelector As String = "role=button[name=/^(Enviar mensaje|Send message|Send prompt|Send|Submit prompt)$/i]"
+    Public Property SendSelector As String = UnconfiguredSelector
     ''' <summary>Each submitted user turn, not the composer. ChatGPT: supplementary check; the new assistant response is tracked by its own key.</summary>
     <Category("Selectors"), Description("Each submitted user turn, not the composer. ChatGPT: supplementary check; the new assistant response is tracked by its own key."), DisplayName("User message selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property UserTurnSelector As String = "user-query"
+    Public Property UserTurnSelector As String = UnconfiguredSelector
     ''' <summary>One container per assistant response. ChatGPT requires the container to carry data-turn-key for safe response identity tracking.</summary>
     <Category("Selectors"), Description("One container per assistant response. ChatGPT requires the container to carry data-turn-key for safe response identity tracking."), DisplayName("Chatbot response selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property ResponseSelector As String = "model-response, [id^='model-response-message-content']:not(model-response *)"
+    Public Property ResponseSelector As String = UnconfiguredSelector
     ''' <summary>Visible control indicating generation is still underway.</summary>
     <Category("Selectors"), Description("Visible control indicating generation is still underway."), DisplayName("Generating indicator selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property BusySelector As String = "role=button[name=/^(Detener respuesta|Detener generación|Detener|Parar respuesta|Stop response|Stop generating|Stop|Stop generation|Stop generating response)$/i]"
+    Public Property BusySelector As String = UnconfiguredSelector
     ''' <summary>Relative to a single assistant response. ChatGPT: completed turn marker. Gemini: existing completion control, never clicked.</summary>
     <Category("Selectors"), Description("Relative to a single assistant response. ChatGPT: completed turn marker. Gemini: existing completion control, never clicked."), DisplayName("Response completion selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property CompletionSelector As String = "role=button[name=/^(Buena respuesta|Mala respuesta|Good response|Bad response|Thumbs up|Thumbs down|Like response|Dislike response)$/i]"
+    Public Property CompletionSelector As String = UnconfiguredSelector
     ''' <summary>Relative to the latest response. A generated image or its image container; used to reveal download controls.</summary>
     <Category("Selectors"), Description("Relative to the latest response. A generated image or its image container; used to reveal download controls."), DisplayName("Generated image selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property GeneratedImageSelector As String = "generated-image img, img.generated-image, image-generation-result img"
+    Public Property GeneratedImageSelector As String = UnconfiguredSelector
     ''' <summary>Relative to the latest response. Gemini: full-size download button. ChatGPT: opens the generated image's share/download dialog.</summary>
     <Category("Selectors"), Description("Relative to the latest response. Gemini: full-size download button. ChatGPT: opens the generated image's share/download dialog."), DisplayName("Generated image download control"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property DownloadSelector As String = "role=button[name=/Descargar imagen a tamaño|Download (?:(?:the )?image (?:at|in) )?full[-\s\u2010\u2011]size/i]"
+    Public Property DownloadSelector As String = UnconfiguredSelector
     ''' <summary>ChatGPT only: visible dialog opened by the generated image's share control.</summary>
     <Category("Selectors"), Description("ChatGPT only: visible dialog opened by the generated image's share control."), DisplayName("Image download dialog selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
     Public Property DownloadDialogSelector As String = UnconfiguredSelector
@@ -312,7 +311,7 @@ Partial Public Class AppSettings
     Public Property ImageChoiceSelector As String = UnconfiguredSelector
     ''' <summary>Visible live notifications, not the conversation body.</summary>
     <Category("Selectors"), Description("Visible live notifications, not the conversation body."), DisplayName("Notification selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
-    Public Property NotificationSelector As String = "[role='alert']:visible, [role='status']:visible, mat-snack-bar-container:visible"
+    Public Property NotificationSelector As String = UnconfiguredSelector
 
 End Class
 
