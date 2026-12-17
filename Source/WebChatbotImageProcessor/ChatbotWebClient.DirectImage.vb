@@ -180,6 +180,11 @@ Partial Friend Class ChatbotWebClient
                 stable = 0
                 Await Task.Delay(Me._settings.WindowRestoreDelayMilliseconds, token).ConfigureAwait(False)
             End If
+            ' History recovery may leave the responsive modal sidebar mounted after navigation.
+            ' Do not dismiss it while the home-page recovery still needs its links.
+            If Me._settings.Provider = ChatProvider.MetaAI AndAlso Not Me.IsMetaAIHomePage() Then
+                Await Me.CloseMetaAIMobileSidebarAsync(token).ConfigureAwait(False)
+            End If
             If scrollPending AndAlso timer.ElapsedMilliseconds >= Me._settings.PostSubmitScrollDelayMilliseconds Then scrollPending = Not Await Me.TryScrollConversationAsync(token).ConfigureAwait(False)
             Dim notice As String = ResponseClassifier.CleanResponseText(Await Me.NotificationsAsync().ConfigureAwait(False))
             If ResponseClassifier.IsQuota(notice) Then

@@ -14,6 +14,7 @@ Imports Microsoft.Playwright
 ''' <summary>Recovers Meta AI conversations that were created in history without opening in the main view.</summary>
 Partial Friend Class ChatbotWebClient
     Private Const MetaAIHistoryLinkSelector As String = "a[href]"
+    Private Const MetaAIMobileSidebarSelector As String = "[role='dialog'][data-mobile='true'][data-slot='sidebar'][data-sidebar='sidebar']:visible"
     Private Const MetaAIRecoveryGraceMilliseconds As Integer = 3000
     Private Const MetaAIHistoryStableMilliseconds As Integer = 1500
     Private _metaAIHistoryBefore As String() = Nothing
@@ -72,8 +73,36 @@ Partial Friend Class ChatbotWebClient
         Return hrefs.Select(Function(value As String) MetaAIConversationPath(value)).Where(Function(value As String) value.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(value As String) value, StringComparer.OrdinalIgnoreCase).ToArray()
     End Function
 
+    ''' <summary>Dismisses only Meta AI's responsive modal sidebar, leaving the ordinary desktop sidebar untouched.</summary>
+    Private Async Function CloseMetaAIMobileSidebarAsync(token As CancellationToken) As Task
+        token.ThrowIfCancellationRequested()
+        If Not Me._settings.IsProviderUrl(Me._page.Url) Then Throw New InvalidOperationException("The browser left Meta AI while checking the mobile sidebar.")
+        Dim dialog As ILocator = Me._page.Locator(MetaAIMobileSidebarSelector)
+        Dim count As Integer = Await dialog.CountAsync().ConfigureAwait(False)
+        If count = 0 Then Return
+        If count <> 1 Then Throw New InvalidOperationException("Meta AI mobile history sidebar is ambiguous. Queue stopped.")
+        Dim timeout As Single = AppSettings.Milliseconds(Me._settings.ActionTimeoutSeconds)
+        Me._report("Closing Meta AI mobile history sidebar before interacting with the conversation.")
+        token.ThrowIfCancellationRequested()
+        If String.Equals(Await dialog.GetAttributeAsync("data-state").ConfigureAwait(False), "open", StringComparison.Ordinal) Then
+            ' Radix modal dialogs normally dismiss on Escape. Target the observed dialog,
+            ' not a generic overlay or the composer hidden behind it.
+            Await dialog.PressAsync("Escape", New LocatorPressOptions With {.Timeout = timeout}).ConfigureAwait(False)
+        End If
+        token.ThrowIfCancellationRequested()
+        ' Include closing animations: data-state=closed alone does not mean pointer events are unblocked.
+        Try
+            Await dialog.WaitForAsync(New LocatorWaitForOptions With {.State = WaitForSelectorState.Hidden, .Timeout = timeout}).ConfigureAwait(False)
+        Catch ex As System.TimeoutException
+            Throw New InvalidOperationException("Meta AI mobile history sidebar did not close. Close it before continuing. Queue stopped.", ex)
+        End Try
+        token.ThrowIfCancellationRequested()
+        Me._report("Meta AI mobile history sidebar closed.")
+    End Function
+
     ''' <summary>Reveals history using the configured sidebar control only when there are no mounted history links.</summary>
     Private Async Function TryRevealMetaAIHistoryAsync(token As CancellationToken) As Task
+        If Await Me._page.Locator(MetaAIMobileSidebarSelector).CountAsync().ConfigureAwait(False) > 0 Then Return
         If Not AppSettings.SelectorConfigured(Me._settings.SidebarMenuSelector) Then Return
         Dim sidebar As ILocator = Me._page.Locator(Me._settings.SidebarMenuSelector).And(Me._page.Locator(":visible"))
         If Await sidebar.CountAsync().ConfigureAwait(False) <> 1 Then Return
@@ -90,6 +119,14 @@ Partial Friend Class ChatbotWebClient
 
     ''' <summary>Captures a stable history baseline before attaching a file on the home page.</summary>
     Private Async Function CaptureMetaAIHistoryAsync(token As CancellationToken) As Task
+        Await Me.CaptureMetaAIHistoryCoreAsync(token).ConfigureAwait(False)
+        ' The mobile history drawer blocks the attachment controls even when Playwright
+        ' reports those controls as visible. Close it on every successful/empty baseline path.
+        Await Me.CloseMetaAIMobileSidebarAsync(token).ConfigureAwait(False)
+    End Function
+
+    ''' <summary>Reads history without discarding the captured links when the mobile drawer is dismissed.</summary>
+    Private Async Function CaptureMetaAIHistoryCoreAsync(token As CancellationToken) As Task
         Me.ResetMetaAIRecoveryState()
         If Not Me.IsMetaAIHomePage() OrElse Me._directUsers.Length <> 0 OrElse Me._directResponses.Length <> 0 Then Return
         Dim timer As Stopwatch = Stopwatch.StartNew()
