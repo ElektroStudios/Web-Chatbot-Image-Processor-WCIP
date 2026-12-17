@@ -59,11 +59,11 @@ Partial Friend Class ChatbotWebClient
         If Not String.Equals(New Uri(Me._page.Url).AbsolutePath.TrimEnd("/"c), New Uri(Me._settings.HomeUrl).AbsolutePath.TrimEnd("/"c), StringComparison.OrdinalIgnoreCase) Then Return "waiting for new conversation URL"
         Dim users As Integer = Await Me._page.Locator(Me._settings.UserTurnSelector).CountAsync().ConfigureAwait(False)
         Dim responses As Integer = Await Me._page.Locator(Me._settings.ResponseSelector).CountAsync().ConfigureAwait(False)
-        If users <> 0 OrElse responses <> 0 Then Return $"waiting for empty conversation (users={users}; responses={responses})"
+        If users <> 0 OrElse responses <> 0 Then Return $"waiting for empty conversation (users={DisplayFormatting.Number(users)}; responses={DisplayFormatting.Number(responses)})"
         If Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False) Then Return "waiting for idle conversation"
         Dim editor As ILocator = Me._page.Locator(Me._settings.EditorSelector)
         Dim count As Integer = Await editor.CountAsync().ConfigureAwait(False)
-        If count <> 1 Then Return $"waiting for unique prompt editor ({count} matches)"
+        If count <> 1 Then Return $"waiting for unique prompt editor ({DisplayFormatting.Number(count)} matches)"
         If Not Await editor.IsVisibleAsync().ConfigureAwait(False) OrElse Not Await editor.IsEditableAsync().ConfigureAwait(False) Then Return "waiting for editable prompt editor"
         Dim upload As ILocator = Me._page.Locator(If(AppSettings.SelectorConfigured(Me._settings.DirectFileInputSelector), Me._settings.DirectFileInputSelector, Me._settings.AttachmentMenuSelector))
         If Await upload.CountAsync().ConfigureAwait(False) <> 1 Then Return "waiting for unique attachment control"
@@ -254,7 +254,7 @@ Partial Friend Class ChatbotWebClient
                     Dim currentSignature As String = String.Join("|", sources.Concat(New String() {downloads.ToString(CultureInfo.InvariantCulture), text}))
                     stable = If(String.Equals(signature, currentSignature, StringComparison.Ordinal), stable + 1, 1)
                     signature = currentSignature
-                    state = $"completed response; images={sources.Length}; download controls={downloads}"
+                    state = $"completed response; images={DisplayFormatting.Number(sources.Length)}; download controls={DisplayFormatting.Number(downloads)}"
                     If stable >= Me._settings.ResponseStableSamples Then
                         If sources.Length = 1 AndAlso sources(0).Length > 0 AndAlso downloads = 1 Then
                             Me._directUsers = users

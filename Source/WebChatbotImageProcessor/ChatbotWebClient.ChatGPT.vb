@@ -72,7 +72,7 @@ Partial Friend Class ChatbotWebClient
     ''' <returns>A task whose result describes the current composer readiness state.</returns>
     Private Async Function ChatGPTComposerReadinessAsync(editor As ILocator, composer As ILocator, requireUpload As Boolean) As Task(Of String)
         Dim count As Integer = Await editor.CountAsync().ConfigureAwait(False)
-        If count <> 1 Then Return $"waiting for unique visible editor ({count} matches)"
+        If count <> 1 Then Return $"waiting for unique visible editor ({DisplayFormatting.Number(count)} matches)"
         If composer Is Nothing OrElse Await composer.CountAsync().ConfigureAwait(False) <> 1 Then Return "waiting for composer form"
         Const editableScript As String = "elements => elements.length === 1 && (() => {
             const el = elements[0];
@@ -125,7 +125,7 @@ Partial Friend Class ChatbotWebClient
             End If
             Await Task.Delay(Me._settings.ConversationPollMilliseconds, token).ConfigureAwait(False)
         End While
-        Throw New InvalidOperationException($"ChatGPT composer did not become ready within {Me._settings.ActionTimeoutSeconds} s. Last state: {lastState}. No request was sent.")
+        Throw New InvalidOperationException($"ChatGPT composer did not become ready within {DisplayFormatting.Number(Me._settings.ActionTimeoutSeconds)} s. Last state: {lastState}. No request was sent.")
     End Function
 
     ' Negative one means the recorded attachment-region structure is absent (legacy UI).
@@ -463,7 +463,7 @@ Partial Friend Class ChatbotWebClient
             Dim oneScope As (Control As ILocator, MatchCount As Integer, ActionCount As Integer) = Await ResolveChatGPTScopeAsync(singleImageScope).ConfigureAwait(False)
             Dim dialogReady As Boolean = Await Me.ChatGPTDownloadDialogReadyAsync(dialog).ConfigureAwait(False)
             If preferSeries Then
-                Me.ReportResponseProgress($"ChatGPT image scope: all matches={allScope.MatchCount}; all actions={allScope.ActionCount}; single matches={oneScope.MatchCount}; download dialog ready={dialogReady}.", diagnostic)
+                Me.ReportResponseProgress($"ChatGPT image scope: all matches={DisplayFormatting.Number(allScope.MatchCount)}; all actions={DisplayFormatting.Number(allScope.ActionCount)}; single matches={DisplayFormatting.Number(oneScope.MatchCount)}; download dialog ready={dialogReady}.", diagnostic)
             End If
             Dim selectedScope As ILocator = If(preferSeries, allScope.Control, oneScope.Control)
             If selectedScope IsNot Nothing Then
@@ -497,7 +497,7 @@ Partial Friend Class ChatbotWebClient
         If preferSeries Then
             Me._report(If(finalSeries.MatchCount = 0,
                           "WARNING: All images option not found (0 visible matches).",
-                          $"WARNING: All images option is ambiguous ({finalSeries.MatchCount} visible matches; {finalSeries.ActionCount} distinct actions)."))
+                          $"WARNING: All images option is ambiguous ({DisplayFormatting.Number(finalSeries.MatchCount)} visible matches; {DisplayFormatting.Number(finalSeries.ActionCount)} distinct actions)."))
             If finalSingle.Control IsNot Nothing Then
                 token.ThrowIfCancellationRequested()
                 If Not events.IsEmpty Then Return False
@@ -510,7 +510,7 @@ Partial Friend Class ChatbotWebClient
             If preferSeries Then Me._report("WARNING: ChatGPT offered a direct download only. Downloading the available image.")
             Return False
         End If
-        Throw New InvalidOperationException($"No unique ChatGPT download scope or dialog became available. All matches={finalSeries.MatchCount}; single matches={finalSingle.MatchCount}. Review the conversation.")
+        Throw New InvalidOperationException($"No unique ChatGPT download scope or dialog became available. All matches={DisplayFormatting.Number(finalSeries.MatchCount)}; single matches={DisplayFormatting.Number(finalSingle.MatchCount)}. Review the conversation.")
     End Function
 
     ''' <summary>Checks whether the visible dialog contains its unique download action.</summary>
@@ -600,13 +600,13 @@ Partial Friend Class ChatbotWebClient
                     End If
                     Dim savedPath As String = Await Me.SaveDownloadAsync(item, baseName).ConfigureAwait(False)
                     saved.Add(savedPath)
-                    Me._report($"ChatGPT image download saved ({saved.Count}/{expectedCount}): {savedPath}")
+                    Me._report($"ChatGPT image download saved ({DisplayFormatting.Number(saved.Count)}/{DisplayFormatting.Number(expectedCount)}): {savedPath}")
                 End If
                 ' Give each distinct browser transfer its own arrival timeout.
                 waiter.Restart()
             Else
                 If waiter.Elapsed >= TimeSpan.FromSeconds(Me._settings.DownloadStartTimeoutSeconds) Then
-                    Throw New System.TimeoutException($"Only {saved.Count}/{expectedCount} ChatGPT image downloads were saved. Another transfer may still be pending; review the browser before retrying. Already saved files are preserved.")
+                    Throw New System.TimeoutException($"Only {DisplayFormatting.Number(saved.Count)}/{DisplayFormatting.Number(expectedCount)} ChatGPT image downloads were saved. Another transfer may still be pending; review the browser before retrying. Already saved files are preserved.")
                 End If
                 Await Task.Delay(100, token).ConfigureAwait(False)
             End If
@@ -614,7 +614,7 @@ Partial Friend Class ChatbotWebClient
         If Not events.IsEmpty Then Throw New InvalidOperationException("More ChatGPT download events arrived than expected. Saved files are preserved; review the conversation before continuing.")
         If saved.Count = 0 Then Throw New ChatGPTSeriesTransferException("The browser reported that all requested image transfers failed.")
         If saved.Count < expectedCount Then
-            Me._report($"WARNING: Saved {saved.Count}/{expectedCount} requested images; the remaining transfers failed. Keeping the successful download(s) without requesting duplicates.")
+            Me._report($"WARNING: Saved {DisplayFormatting.Number(saved.Count)}/{DisplayFormatting.Number(expectedCount)} requested images; the remaining transfers failed. Keeping the successful download(s) without requesting duplicates.")
         End If
         ' Retain the existing history contract: DownloadPath records one saved file.
         ' Every individual file is saved and its full path is reported above.

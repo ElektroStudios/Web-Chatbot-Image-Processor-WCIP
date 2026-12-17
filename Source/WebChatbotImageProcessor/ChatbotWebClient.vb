@@ -210,7 +210,7 @@ Partial Friend Class ChatbotWebClient
         Try
             Dim extensionsPath As String = Path.Combine(root, profileName, "Extensions")
             Dim count As Integer = If(Directory.Exists(extensionsPath), Directory.EnumerateDirectories(extensionsPath).Count(), 0)
-            Me._report($"Extension directories on disk: {count} (not a confirmation that extensions are enabled). Check chrome://extensions in this window.")
+            Me._report($"Extension directories on disk: {DisplayFormatting.Number(count)} (not a confirmation that extensions are enabled). Check chrome://extensions in this window.")
         Catch ex As IOException
             Me._report("WARNING: Could not inspect extension directories: " & ex.Message)
         Catch ex As UnauthorizedAccessException
@@ -473,7 +473,7 @@ Partial Friend Class ChatbotWebClient
             Throw New InvalidOperationException($"Could not find {description} in the selected chatbot. Check that the page is open and signed in; use Codegen to verify its selector.", ex)
         End Try
         Dim count As Integer = Await locator.CountAsync().ConfigureAwait(False)
-        If count <> 1 Then Throw New InvalidOperationException($"{description}: {count} matches; calibrate selector in Settings.")
+        If count <> 1 Then Throw New InvalidOperationException($"{description}: {DisplayFormatting.Number(count)} matches; calibrate selector in Settings.")
         Return locator
     End Function
 
@@ -709,7 +709,7 @@ Partial Friend Class ChatbotWebClient
             Dim menu As ILocator = Await Me.UniqueAsync(menuButtons, "attachment menu button").ConfigureAwait(False)
             Dim expanded As String = Await menu.GetAttributeAsync("aria-expanded").ConfigureAwait(False)
             Dim itemsVisible As Integer = Await menuItems.CountAsync().ConfigureAwait(False)
-            Me._report($"Attachment menu attempt {attempt}/{Me._settings.UploadMenuAttempts}: aria-expanded={If(expanded, "not present")}; visible menu items={itemsVisible}.")
+            Me._report($"Attachment menu attempt {DisplayFormatting.Number(attempt)}/{DisplayFormatting.Number(Me._settings.UploadMenuAttempts)}: aria-expanded={If(expanded, "not present")}; visible menu items={DisplayFormatting.Number(itemsVisible)}.")
             If Not String.Equals(expanded, "true", StringComparison.OrdinalIgnoreCase) AndAlso itemsVisible = 0 Then
                 token.ThrowIfCancellationRequested()
                 Await menu.ClickAsync().ConfigureAwait(False)
@@ -836,7 +836,7 @@ Partial Friend Class ChatbotWebClient
         End If
         token.ThrowIfCancellationRequested()
         If isChatGPT Then
-            Throw New InvalidOperationException($"ChatGPT attachment '{fileName}' did not become ready in {timeoutSeconds} s (last state: {lastState}). No request was sent.")
+            Throw New InvalidOperationException($"ChatGPT attachment '{fileName}' did not become ready in {DisplayFormatting.Number(timeoutSeconds)} s (last state: {lastState}). No request was sent.")
         End If
         Throw New InvalidOperationException($"The file was supplied to the browser, but its attachment preview could not be confirmed. No request was sent. Last state: {lastState}. Check the attachment preview selector in Settings.")
     End Function
@@ -897,7 +897,7 @@ Partial Friend Class ChatbotWebClient
         Me._metaAIPreparedPrompt = Nothing
         Me._metaAIInitialEditorText = NormalizeMetaAIPrompt(Await editor.EvaluateAsync(Of String)("el => el.innerText || ''").ConfigureAwait(False))
         Dim lines As String() = prompt.Replace(vbCrLf, vbLf).Replace(vbCr, vbLf).Split(ChrW(10))
-        Me._report($"Inserting Meta AI prompt ({lines.Length} lines; {prompt.Length} characters) without replacing composer contents.")
+        Me._report($"Inserting Meta AI prompt ({DisplayFormatting.Number(lines.Length)} lines; {DisplayFormatting.Number(prompt.Length)} characters) without replacing composer contents.")
         Dim timeout As Single = AppSettings.Milliseconds(Me._settings.ActionTimeoutSeconds)
         Await editor.PressAsync("Control+End", New LocatorPressOptions With {.Timeout = timeout}).ConfigureAwait(False)
         For index As Integer = 0 To lines.Length - 1
@@ -922,7 +922,7 @@ Partial Friend Class ChatbotWebClient
             Me._metaAIPreparedPrompt = Nothing
             Throw
         End Try
-        Me._report($"Meta AI complete prompt verified ({lines.Length} lines).")
+        Me._report($"Meta AI complete prompt verified ({DisplayFormatting.Number(lines.Length)} lines).")
     End Function
 
     ''' <summary>Verifies the full prepared prompt before allowing Meta AI to submit it.</summary>
@@ -943,7 +943,7 @@ Partial Friend Class ChatbotWebClient
             If timer.ElapsedMilliseconds >= 1000 Then Exit Do
             Await Task.Delay(100, token).ConfigureAwait(False)
         Loop
-        Throw New InvalidOperationException($"Meta AI prompt is incomplete or changed (expected {Me._metaAIPreparedPrompt.Length} characters; found {actual.Length}). No Send click was attempted.")
+        Throw New InvalidOperationException($"Meta AI prompt is incomplete or changed (expected {DisplayFormatting.Number(Me._metaAIPreparedPrompt.Length)} characters; found {DisplayFormatting.Number(actual.Length)}). No Send click was attempted.")
     End Function
 
     ''' <summary>Attaches the source image and fills the composer without sending it.</summary>
@@ -999,7 +999,7 @@ Partial Friend Class ChatbotWebClient
         Else
             Dim action As ILocator = Await Me.FindUploadActionAsync(token).ConfigureAwait(False)
             Dim chooser As IFileChooser
-            Me._report($"Waiting for the file chooser (timeout: {Me._settings.FileChooserTimeoutSeconds} s).")
+            Me._report($"Waiting for the file chooser (timeout: {DisplayFormatting.Number(Me._settings.FileChooserTimeoutSeconds)} s).")
             Try
                 chooser = Await Me._page.RunAndWaitForFileChooserAsync(Function() action.ClickAsync(),
                     New PageRunAndWaitForFileChooserOptions With {.Timeout = AppSettings.Milliseconds(Me._settings.FileChooserTimeoutSeconds)}).ConfigureAwait(False)
@@ -1010,7 +1010,7 @@ Partial Friend Class ChatbotWebClient
             Await chooser.SetFilesAsync(absolutePath, New FileChooserSetFilesOptions With {.Timeout = AppSettings.Milliseconds(Me._settings.FileUploadTimeoutSeconds)}).ConfigureAwait(False)
         End If
         Me._report("File supplied to browser: " & Path.GetFileName(absolutePath))
-        Me._report($"Waiting for the attachment preview (timeout: {Me._settings.AttachmentPreviewTimeoutSeconds} s).")
+        Me._report($"Waiting for the attachment preview (timeout: {DisplayFormatting.Number(Me._settings.AttachmentPreviewTimeoutSeconds)} s).")
         Await Me.WaitForAttachmentAsync(preview, composer, Path.GetFileName(absolutePath), token).ConfigureAwait(False)
         token.ThrowIfCancellationRequested()
         Me._report(If(Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT, "Attachment processed and preview confirmed: ", "Attachment preview confirmed: ") & Path.GetFileName(absolutePath))
@@ -1198,7 +1198,7 @@ Partial Friend Class ChatbotWebClient
                 Dim newKeys As String() = keys.Except(Me._chatGPTResponseBaseline, StringComparer.Ordinal).ToArray()
                 Dim expectedKeys As String() = Me._chatGPTResponseBaseline.Concat(newKeys).ToArray()
                 Dim matchedPrevious As Integer = Me._chatGPTResponseBaseline.Count(Function(key As String) outerKeys.Contains(key, StringComparer.Ordinal))
-                turnDiagnostic = $"previous response keys={previousResponses}; current={keys.Length}; new={newKeys.Length}; previous outer turns present={matchedPrevious}/{previousResponses}; user matches={users}."
+                turnDiagnostic = $"previous response keys={DisplayFormatting.Number(previousResponses)}; current={DisplayFormatting.Number(keys.Length)}; new={DisplayFormatting.Number(newKeys.Length)}; previous outer turns present={DisplayFormatting.Number(matchedPrevious)}/{DisplayFormatting.Number(previousResponses)}; user matches={DisplayFormatting.Number(users)}."
                 If Me._chatGPTResponseBaseline.Length <> previousResponses OrElse
                    newKeys.Length > 1 OrElse users > previousUsers + 1 Then
                     Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Unexpected ChatGPT conversation changes. Queue stopped to avoid using the wrong response. " & turnDiagnostic}
@@ -1279,7 +1279,7 @@ Partial Friend Class ChatbotWebClient
                     ' The user's turn markup is not yet verified, so it is supplementary
                     ' for a positively identified generated image, not a required count.
                     ready = Not busy AndAlso done
-                    Me.ReportResponseProgress($"ChatGPT response monitor: new response identified; user matches={users}; generating={busy}; complete={done}; images={imageCount}; share controls={downloads}; {turnDiagnostic}", lastDiagnostic)
+                    Me.ReportResponseProgress($"ChatGPT response monitor: new response identified; user matches={DisplayFormatting.Number(users)}; generating={busy}; complete={done}; images={DisplayFormatting.Number(imageCount)}; share controls={DisplayFormatting.Number(downloads)}; {turnDiagnostic}", lastDiagnostic)
                 Else
                     ' Retain the proven Gemini completion logic.
                     ready = Not busy AndAlso (done OrElse geminiRoute <> GeminiDownloadRoute.None) AndAlso (sendAvailable OrElse done)
@@ -1302,7 +1302,7 @@ Partial Friend Class ChatbotWebClient
                     Select Case choiceAction
                         Case ChatGPTChoiceAction.SelectFirst
                             token.ThrowIfCancellationRequested()
-                            Me._report($"ChatGPT image preference: selecting image 1 (attempt {choiceGate.Attempts}/2) in the confirmed response.")
+                            Me._report($"ChatGPT image preference: selecting image 1 (attempt {DisplayFormatting.Number(choiceGate.Attempts)}/2) in the confirmed response.")
                             lastChoiceNotice = notice
                             Try
                                 Await choice.ClickAsync(New LocatorClickOptions With {.Timeout = AppSettings.Milliseconds(Me._settings.ActionTimeoutSeconds)}).ConfigureAwait(False)
@@ -1336,7 +1336,7 @@ Partial Friend Class ChatbotWebClient
                         If isChatGPT AndAlso downloads > 0 AndAlso imageCount > 0 Then
                             Me._chatGPTExpectedDownloadCount = Math.Max(imageCount, preferenceImageCount)
                             Return If(downloads <> 1 AndAlso Not Await Me.HasDistinctChatGPTImageControlsAsync(latest, imageCount, downloads).ConfigureAwait(False),
-                                New GenerationResult With {.State = JobStatus.Failed, .Detail = $"Multiple image share controls ({downloads}) found in the current response. Cannot identify a unique download; queue stopped.", .Response = latest},
+                                New GenerationResult With {.State = JobStatus.Failed, .Detail = $"Multiple image share controls ({DisplayFormatting.Number(downloads)}) found in the current response. Cannot identify a unique download; queue stopped.", .Response = latest},
                                 Me.ConfirmChatGPTResult(New GenerationResult With {.State = JobStatus.Completed, .Detail = "Generated image detected: download control in the current response.", .Response = latest}, currentTurnKey))
                         End If
                         ' A detected image without its download control is an error, not a refusal.

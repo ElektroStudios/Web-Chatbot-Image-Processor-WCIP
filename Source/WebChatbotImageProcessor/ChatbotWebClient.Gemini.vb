@@ -56,13 +56,13 @@ Partial Friend Class ChatbotWebClient
         Dim userCount As Integer = Await Me._page.Locator(Me._settings.UserTurnSelector).CountAsync().ConfigureAwait(False)
         Dim responseCount As Integer = Await Me._page.Locator(Me._settings.ResponseSelector).CountAsync().ConfigureAwait(False)
         If userCount <> 0 OrElse responseCount <> 0 Then
-            Return $"waiting for empty conversation (user turns: {userCount}; assistant responses: {responseCount})"
+            Return $"waiting for empty conversation (user turns: {DisplayFormatting.Number(userCount)}; assistant responses: {DisplayFormatting.Number(responseCount)})"
         End If
 
         Dim editor As ILocator = Me._page.Locator(Me._settings.EditorSelector)
         Dim editorCount As Integer = Await editor.CountAsync().ConfigureAwait(False)
         If editorCount = 1 AndAlso Await VisibleAsync(editor).ConfigureAwait(False) Then Return "ready"
-        If editorCount > 1 Then Return $"prompt editor selector is ambiguous ({editorCount} matches); check Settings"
+        If editorCount > 1 Then Return $"prompt editor selector is ambiguous ({DisplayFormatting.Number(editorCount)} matches); check Settings"
 
         Dim state As String = If(editorCount = 0, "waiting for prompt editor (no selector matches)", "waiting for prompt editor to become visible")
         ' A guest banner is a diagnostic hint, not proof that sign-in is required.
@@ -150,7 +150,7 @@ Partial Friend Class ChatbotWebClient
             Dim menuCount As Integer = Await menus.CountAsync().ConfigureAwait(False)
             Dim imageCount As Integer = Await response.Locator(Me._settings.GeneratedImageSelector).CountAsync().ConfigureAwait(False)
             Dim route As GeminiDownloadRoute = SelectGeminiDownloadRoute(directCount, visibleCount, menuCount, imageCount)
-            Me.ReportResponseProgress($"Gemini download control: direct={directCount}; visible direct={visibleCount}; image menus={menuCount}; images={imageCount}; route={route}.", diagnostic)
+            Me.ReportResponseProgress($"Gemini download control: direct={DisplayFormatting.Number(directCount)}; visible direct={DisplayFormatting.Number(visibleCount)}; image menus={DisplayFormatting.Number(menuCount)}; images={DisplayFormatting.Number(imageCount)}; route={route}.", diagnostic)
             Select Case route
                 Case GeminiDownloadRoute.Direct
                     Return (route, If(visibleCount = 1, visibleDirect, direct))

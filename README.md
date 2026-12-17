@@ -25,7 +25,7 @@ winforms
   
   <h1>Web Chatbot Image Processor (WCIP)</h1>
 
-### Batch image processing through the Gemini, ChatGPT, Grok and Meta AI web interfaces.
+### Batch image processing through the ChatGPT, Gemini, Grok and Meta AI web interfaces.
 
 </div>
 

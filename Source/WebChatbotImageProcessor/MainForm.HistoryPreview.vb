@@ -85,7 +85,7 @@ Partial Public Class MainForm
         Me._historyPreviewDownload = downloaded
         Me._historyPreviewBounds = System.Drawing.Size.Empty
         Me._historyPreviewError = False
-        Me._historyPreviewMessage = If(count > 1, $"{count} images selected.", If(job Is Nothing, "No image selected.", "Loading image…"))
+        Me._historyPreviewMessage = If(count > 1, $"{DisplayFormatting.Number(count)} images selected.", If(job Is Nothing, "No image selected.", "Loading image…"))
         Me._historyPreview.AccessibleDescription = Me._historyPreviewMessage
         Me._historyPreview.Invalidate()
         Me.ScheduleHistoryPreview()

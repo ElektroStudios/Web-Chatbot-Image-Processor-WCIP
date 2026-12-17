@@ -147,7 +147,7 @@ Partial Friend Class ChatbotWebClient
                 If Not stable.IsRunning Then stable.Start()
                 If stable.ElapsedMilliseconds >= MetaAIHistoryStableMilliseconds Then
                     Me._metaAIHistoryBefore = seen.ToArray()
-                    Me._report($"Meta AI history baseline captured ({seen.Count} conversation links).")
+                    Me._report($"Meta AI history baseline captured ({DisplayFormatting.Number(seen.Count)} conversation links).")
                     Return
                 End If
             Else
@@ -191,7 +191,7 @@ Partial Friend Class ChatbotWebClient
             Return False
         End If
         If candidates.Length <> 1 Then
-            Me.ReportResponseProgress($"Meta AI history recovery: {candidates.Length} new conversation links; waiting for a unique candidate", Me._metaAIRecoveryDiagnostic)
+            Me.ReportResponseProgress($"Meta AI history recovery: {DisplayFormatting.Number(candidates.Length)} new conversation links; waiting for a unique candidate", Me._metaAIRecoveryDiagnostic)
             Me._metaAIRecoveryCandidate = ""
             Me._metaAIRecoveryCandidateStable.Reset()
             Return False

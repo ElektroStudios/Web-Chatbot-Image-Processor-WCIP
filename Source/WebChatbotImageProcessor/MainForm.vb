@@ -332,6 +332,8 @@ Partial Public Class MainForm
         AddHandler Me._clearLog.Click, Sub() Me.ClearActivityLog()
         AddHandler Me._logAutoScroll.CheckedChanged, AddressOf Me.LogAutoScrollChanged
         AddHandler Me._grid.ColumnHeaderMouseClick, AddressOf Me.HistoryHeaderClick
+        Me.colAttempts.DefaultCellStyle.Format = "N0"
+        Me.colAttempts.DefaultCellStyle.FormatProvider = System.Globalization.CultureInfo.InvariantCulture
         AddHandler Me._grid.CellFormatting, AddressOf Me.HistoryCellFormatting
         AddHandler Me._grid.MouseDown, AddressOf Me.HistoryMouseDown
         AddHandler Me._preview.SizeChanged, Sub() Me.SchedulePreviewRefresh()
@@ -651,7 +653,7 @@ Partial Public Class MainForm
             Me._scanning = False
         End Try
         If Me._queueActive Then Me.RefreshHistory()
-        Me.Log($"Found {Me._currentJobs.Count:N0} image(s).")
+        Me.Log($"Found {DisplayFormatting.Number(Me._currentJobs.Count)} image(s).")
         Me._status.Text = "Scan completed."
     End Function
 
@@ -793,7 +795,7 @@ Partial Public Class MainForm
                     Continue Do
                 End If
                 Me._status.Text = "Preparing " & job.FileName
-                Me.Log($"Preparing {job.FileName} ({Me._imageRequests + 1}/{Me._settings.MaxImagesPerConversation} in conversation).")
+                Me.Log($"Preparing {job.FileName} ({DisplayFormatting.Number(Me._imageRequests + 1)}/{DisplayFormatting.Number(Me._settings.MaxImagesPerConversation)} in conversation).")
                 Dim beforeResponses As Integer
                 Dim beforeUsers As Integer
                 Dim sourceStream As FileStream = Nothing
@@ -859,7 +861,7 @@ Partial Public Class MainForm
                     job.ConversationUrl = Me._web.CurrentUrl
                     Me._history.Update(job, JobStatus.Submitted, "Waiting for " & Me._provider.ToString() & ".")
                     Me.RefreshHistory()
-                    Me._status.Text = $"Generating {job.FileName} — conversation {Me._imageRequests}/{Me._settings.MaxImagesPerConversation}"
+                    Me._status.Text = $"Generating {job.FileName} — conversation {DisplayFormatting.Number(Me._imageRequests)}/{DisplayFormatting.Number(Me._settings.MaxImagesPerConversation)}"
                     Me.Log("Prompt submitted. Monitoring latest response.")
                     result = Await Me._web.WaitForResultAsync(beforeResponses, beforeUsers, token).ConfigureAwait(True)
                     job.ConversationUrl = Me._web.CurrentUrl
@@ -905,14 +907,14 @@ Partial Public Class MainForm
                         Dim failureReason As String = If(result.ResponseTimedOut, "response timeout", "temporary chatbot error")
                         If result.CanRetryResponseFailure(retries, Me._settings.MaxTemporaryRetries, followUpUsed) Then
                             retries += 1
-                            Me.Log($"RETRY: {job.FileName} ({retries}/{Me._settings.MaxTemporaryRetries}) — {failureReason}; retrying in a new conversation.")
-                            Me._status.Text = $"Retrying after {failureReason} ({retries}/{Me._settings.MaxTemporaryRetries})…"
+                            Me.Log($"RETRY: {job.FileName} ({DisplayFormatting.Number(retries)}/{DisplayFormatting.Number(Me._settings.MaxTemporaryRetries)}) — {failureReason}; retrying in a new conversation.")
+                            Me._status.Text = $"Retrying after {failureReason} ({DisplayFormatting.Number(retries)}/{DisplayFormatting.Number(Me._settings.MaxTemporaryRetries)})…"
                             Await Task.Delay(Me._settings.InterRequestDelayMilliseconds, token).ConfigureAwait(True)
                             Continue Do
                         End If
                         Dim exhaustionDetail As String = If(followUpUsed,
                             "No original request retry after a follow-up.",
-                            $"Retry limit reached ({retries}/{Me._settings.MaxTemporaryRetries}).")
+                            $"Retry limit reached ({DisplayFormatting.Number(retries)}/{DisplayFormatting.Number(Me._settings.MaxTemporaryRetries)}).")
                         Me._history.Update(job, JobStatus.Failed, exhaustionDetail & " " & result.Detail)
                         Me.Log($"FAILED: {job.FileName} — {failureReason}; {exhaustionDetail} Continuing with the next image.")
                     Case JobStatus.Rejected
@@ -969,7 +971,7 @@ Partial Public Class MainForm
         Dim timer As Stopwatch = Stopwatch.StartNew()
         Dim retryAt As DateTimeOffset = DateTimeOffset.Now.Add(interval)
         Dim retryLabel As String = retryAt.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
-        Me.Log($"QUOTA: {Me._provider} quota exhausted. Waiting {Me._settings.QuotaRetryIntervalMinutes} minute(s). Next retry: {retryLabel}.")
+        Me.Log($"QUOTA: {Me._provider} quota exhausted. Waiting {DisplayFormatting.Number(Me._settings.QuotaRetryIntervalMinutes)} minute(s). Next retry: {retryLabel}.")
         Do
             token.ThrowIfCancellationRequested()
             Dim remaining As TimeSpan = interval - timer.Elapsed
@@ -1142,7 +1144,7 @@ Partial Public Class MainForm
         Dim rejected As Integer = Enumerable.Count(Me._currentJobs, Function(j As ImageJob) j.Status = JobStatus.Rejected)
         Dim pending As Integer = Enumerable.Count(Me._currentJobs, Function(j As ImageJob) j.Status = JobStatus.Pending OrElse j.Status = JobStatus.Failed OrElse j.Status = JobStatus.TemporaryError OrElse j.Status = JobStatus.MovePending)
         Dim others As Integer = total - completed - rejected - pending
-        Me._stats.Text = $"Total {total}  |  Done {completed}  |  Rejected {rejected}  |  Pending {pending}  |  Other {others}"
+        Me._stats.Text = $"Total {DisplayFormatting.Number(total)}  |  Done {DisplayFormatting.Number(completed)}  |  Rejected {DisplayFormatting.Number(rejected)}  |  Pending {DisplayFormatting.Number(pending)}  |  Other {DisplayFormatting.Number(others)}"
         Me._progress.Maximum = Math.Max(1, total)
         Me._progress.Value = Math.Min(Me._progress.Maximum, completed + rejected)
     End Sub
@@ -1163,12 +1165,12 @@ Partial Public Class MainForm
                          If state = JobStatus.Pending AndAlso jobs.Exists(Function(j As ImageJob) j.Status = JobStatus.QuotaExceeded) Then
                              If MessageBox.Show(Me, "Only requeue after your chatbot quota has reset. Confirm quota is available?", Me.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
                          End If
-                         If state = JobStatus.Pending AndAlso MessageBox.Show(Me, $"Requeue {jobs.Count:N0} selected files? A previously submitted request may already have consumed quota.", Me.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+                         If state = JobStatus.Pending AndAlso MessageBox.Show(Me, $"Requeue {DisplayFormatting.Number(jobs.Count)} selected files? A previously submitted request may already have consumed quota.", Me.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
                          Me.BeginOperation(Async Function(token As CancellationToken) As Task
-                                               Me._status.Text = $"Updating {jobs.Count:N0} history entries…"
+                                               Me._status.Text = $"Updating {DisplayFormatting.Number(jobs.Count)} history entries…"
                                                Dim replacements As Dictionary(Of ImageJob, ImageJob) = Await Task.Run(Function() Me._history.UpdateMany(jobs, state, $"Manually marked {state}")).ConfigureAwait(True)
                                                Me.ApplyHistoryReplacements(replacements)
-                                               Me._status.Text = $"Updated {replacements.Count:N0} history entries."
+                                               Me._status.Text = $"Updated {DisplayFormatting.Number(replacements.Count)} history entries."
                                            End Function)
                      End Sub)
     End Sub
@@ -1464,7 +1466,7 @@ Partial Public Class MainForm
     ''' <param name="e">The cell formatting event data, including the column index and display value.</param>
     Private Sub HistoryCellFormatting(sender As Object, e As DataGridViewCellFormattingEventArgs)
         If e.ColumnIndex >= 0 AndAlso Me._grid.Columns(e.ColumnIndex).DataPropertyName = "Updated" AndAlso TypeOf e.Value Is DateTimeOffset Then
-            e.Value = CType(e.Value, DateTimeOffset).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
+            e.Value = CType(e.Value, DateTimeOffset).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
             e.FormattingApplied = True
         End If
     End Sub
@@ -1665,7 +1667,7 @@ Partial Public Class MainForm
         csv.Append(String.Join(","c, columns.Select(Function(column As DataGridViewColumn) QuoteCsvField(column.HeaderText))))
         For Each row As DataGridViewRow In rows
             csv.Append(vbCrLf)
-            csv.Append(String.Join(","c, columns.Select(Function(column As DataGridViewColumn) QuoteCsvField(Convert.ToString(row.Cells(column.Index).FormattedValue, System.Globalization.CultureInfo.CurrentCulture)))))
+            csv.Append(String.Join(","c, columns.Select(Function(column As DataGridViewColumn) QuoteCsvField(Convert.ToString(row.Cells(column.Index).FormattedValue, System.Globalization.CultureInfo.InvariantCulture)))))
         Next
         Return csv.ToString()
     End Function
@@ -1867,7 +1869,7 @@ Partial Public Class MainForm
             End Try
             Return
         End If
-        Dim line As String = Date.Now.ToString("yyyy-MM-dd HH:mm:ss") & "  " & message & Environment.NewLine
+        Dim line As String = Date.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) & "  " & message & Environment.NewLine
         Me._log.BackColor = Me.LogBackground
         Dim messageColor As Color = ActivityLogColors.ForMessage(message)
         Me._log.AppendActivityLine(line, messageColor, Me.LogForeground, Me._logAutoScroll.Checked)

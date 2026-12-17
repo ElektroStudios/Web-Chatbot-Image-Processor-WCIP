@@ -312,7 +312,7 @@ Partial Public Class AppSettings
                 Continue For
             End If
             Dim value As Integer = CInt(prop.GetValue(Me))
-            If value < minimum OrElse value > maximum Then Throw New InvalidOperationException($"{name} must be between {minimum} and {maximum}.")
+            If value < minimum OrElse value > maximum Then Throw New InvalidOperationException($"{name} must be between {DisplayFormatting.Number(minimum)} and {DisplayFormatting.Number(maximum)}.")
         Next
         If Me.DownloadGraceSamples < Me.ResponseStableSamples Then Throw New InvalidOperationException("DownloadGraceSamples must be at least ResponseStableSamples.")
     End Sub
@@ -817,7 +817,7 @@ Friend Class HistoryStore
                     files.Add(entry.FullName)
                 End If
                 If lastReport.ElapsedMilliseconds >= 500 Then
-                    report($"Scanning folders: {files.Count:N0} image(s) found…")
+                    report($"Scanning folders: {DisplayFormatting.Number(files.Count)} image(s) found…")
                     lastReport.Restart()
                 End If
             Next
@@ -830,7 +830,7 @@ Friend Class HistoryStore
             token.ThrowIfCancellationRequested()
             processed += 1
             If lastReport.ElapsedMilliseconds >= 500 OrElse processed = files.Count Then
-                report($"Scanning images: {processed:N0} / {files.Count:N0}")
+                report($"Scanning images: {DisplayFormatting.Number(processed)} / {DisplayFormatting.Number(files.Count)}")
                 lastReport.Restart()
             End If
             Dim digest As String
