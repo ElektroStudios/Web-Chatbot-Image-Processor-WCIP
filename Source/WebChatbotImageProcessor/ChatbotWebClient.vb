@@ -542,21 +542,56 @@ Partial Friend Class ChatbotWebClient
         If Not Me._settings.IsProviderUrl(Me._page.Url) Then
             Throw New InvalidOperationException("The selected chatbot is not available. Sign in before starting the queue.")
         End If
-        ' Both providers expose a public new-chat page. Navigate in the same tab
-        ' rather than depending on responsive sidebar controls or localized labels.
+        ' Direct navigation is preferred over localized or responsive sidebar controls.
         Me._report("Opening a new " & Me._settings.Provider.ToString() & " conversation at " & Me._settings.HomeUrl)
-        Dim navigationResponse As IResponse = Await Me._page.GotoAsync(Me._settings.HomeUrl,
-            New PageGotoOptions With {
-                .WaitUntil = WaitUntilState.DOMContentLoaded,
-                .Timeout = AppSettings.Milliseconds(Me._settings.NewConversationTimeoutSeconds)}).ConfigureAwait(False)
+        Dim navigationResponse As IResponse = Nothing
+        Try
+            navigationResponse = Await Me._page.GotoAsync(Me._settings.HomeUrl,
+                New PageGotoOptions With {
+                    .WaitUntil = WaitUntilState.DOMContentLoaded,
+                    .Timeout = AppSettings.Milliseconds(Me._settings.NewConversationTimeoutSeconds)}).ConfigureAwait(False)
+        Catch ex As System.TimeoutException
+            Me._report($"New conversation navigation timed out: {ex.Message}")
+        End Try
         token.ThrowIfCancellationRequested()
         Await Me.CheckVerificationAsync().ConfigureAwait(False)
         If navigationResponse IsNot Nothing AndAlso navigationResponse.Status >= 400 Then
             Throw New InvalidOperationException($"{Me._settings.Provider} returned HTTP {navigationResponse.Status} while opening a new conversation. No request was sent. Check the browser.")
         End If
-        ' The previous chat may remain mounted briefly during SPA navigation.
+        Dim isChatGPT As Boolean = Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT
+        Dim lastState As String = Await Me.WaitForFreshConversationAsync(token).ConfigureAwait(False)
+        If Not String.Equals(lastState, "ready", StringComparison.Ordinal) Then
+            Me._report($"Direct navigation did not confirm a new conversation: {lastState}. Checking the sidebar fallback.")
+            If Await Me.TryOpenNewChatFromSidebarAsync(token).ConfigureAwait(False) Then
+                lastState = Await Me.WaitForFreshConversationAsync(token).ConfigureAwait(False)
+            End If
+        End If
+        If Not String.Equals(lastState, "ready", StringComparison.Ordinal) Then
+            Throw New InvalidOperationException($"Could not confirm an empty new conversation. No image was submitted. Last state: {lastState}.")
+        End If
+        token.ThrowIfCancellationRequested()
+        If Not isChatGPT Then Await Me.UniqueAsync(Me._page.Locator(Me._settings.EditorSelector), "Prompt editor").ConfigureAwait(False)
+        token.ThrowIfCancellationRequested()
+        If AppSettings.SelectorConfigured(Me._settings.ImageModeSelector) Then
+            Dim mode As ILocator = Await Me.UniqueAsync(Me._page.Locator(Me._settings.ImageModeSelector), "Image creation control").ConfigureAwait(False)
+            Await mode.ClickAsync().ConfigureAwait(False)
+            If isChatGPT Then Await Me.WaitForChatGPTComposerAsync(requireUpload:=True, token:=token).ConfigureAwait(False)
+        End If
+        token.ThrowIfCancellationRequested()
+        Me._chatGPTResponseBaseline = Array.Empty(Of String)()
+        Me._chatGPTPreparedFileName = ""
+        Me._geminiDownloadResponseCount = -1
+        Me._geminiDownloadUserCount = -1
+        Me._geminiDownloadResponseId = ""
+        Me.ResetDirectImageState()
+        Me._report("New conversation opened.")
+    End Function
+
+    ''' <summary>Waits for the provider's normal empty-conversation readiness evidence after either navigation or a sidebar action.</summary>
+    ''' <param name="token">The operation cancellation token.</param>
+    ''' <returns>Ready, or the last diagnostic state on timeout.</returns>
+    Private Async Function WaitForFreshConversationAsync(token As CancellationToken) As Task(Of String)
         Dim timer As Stopwatch = Stopwatch.StartNew()
-        Dim fresh As Boolean = False
         Dim isChatGPT As Boolean = Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT
         Dim stable As New Stopwatch()
         Dim lastState As String = ""
@@ -582,44 +617,68 @@ Partial Friend Class ChatbotWebClient
                 If state = "ready" Then
                     If Not stable.IsRunning Then stable.Start()
                     If stable.ElapsedMilliseconds >= ChatGPTComposerStableMilliseconds Then
-                        fresh = True
-                        Exit While
+                        Return "ready"
                     End If
                 Else
                     stable.Reset()
                 End If
             Else
-                Dim state As String = Await Me.GeminiConversationReadinessAsync().ConfigureAwait(False)
+                Dim state As String = If(Me._settings.Definition.Workflow = ProviderWorkflow.DirectImage, Await Me.DirectConversationReadinessAsync().ConfigureAwait(False), Await Me.GeminiConversationReadinessAsync().ConfigureAwait(False))
                 If state <> lastState Then
-                    Me._report("Gemini new conversation: " & state)
+                    Me._report($"{Me._settings.Definition.DisplayName} new conversation: {state}")
                     lastState = state
                 End If
                 If state = "ready" Then
-                    fresh = True
-                    Exit While
+                    If Me._settings.Definition.Workflow <> ProviderWorkflow.DirectImage Then Return "ready"
+                    If Not stable.IsRunning Then stable.Start()
+                    If stable.ElapsedMilliseconds >= DirectReadinessStableMilliseconds Then Return "ready"
+                Else
+                    stable.Reset()
                 End If
             End If
             Await Task.Delay(Me._settings.ConversationPollMilliseconds, token).ConfigureAwait(False)
         End While
-        If Not fresh Then
-            Dim detail As String = If(String.IsNullOrEmpty(lastState), "", " Last state: " & lastState & ".")
-            Throw New InvalidOperationException("Could not confirm an empty new conversation. No image was submitted." & detail)
-        End If
+        Return If(lastState.Length = 0 OrElse String.Equals(lastState, "ready", StringComparison.Ordinal), "waiting for stable conversation readiness", lastState)
+    End Function
+
+    ''' <summary>Attempts the optional configured new-chat control without interacting with ambiguous controls or another provider.</summary>
+    ''' <param name="token">The operation cancellation token.</param>
+    ''' <returns>True when the new-chat control was clicked.</returns>
+    Private Async Function TryOpenNewChatFromSidebarAsync(token As CancellationToken) As Task(Of Boolean)
         token.ThrowIfCancellationRequested()
-        If Not isChatGPT Then Await Me.UniqueAsync(Me._page.Locator(Me._settings.EditorSelector), "Prompt editor").ConfigureAwait(False)
-        token.ThrowIfCancellationRequested()
-        If AppSettings.SelectorConfigured(Me._settings.ImageModeSelector) Then
-            Dim mode As ILocator = Await Me.UniqueAsync(Me._page.Locator(Me._settings.ImageModeSelector), "Image creation control").ConfigureAwait(False)
-            Await mode.ClickAsync().ConfigureAwait(False)
-            If isChatGPT Then Await Me.WaitForChatGPTComposerAsync(requireUpload:=True, token:=token).ConfigureAwait(False)
-        End If
-        token.ThrowIfCancellationRequested()
-        Me._chatGPTResponseBaseline = Array.Empty(Of String)()
-        Me._chatGPTPreparedFileName = ""
-        Me._geminiDownloadResponseCount = -1
-        Me._geminiDownloadUserCount = -1
-        Me._geminiDownloadResponseId = ""
-        Me._report("New conversation opened.")
+        Me.RequirePage()
+        Await Me.CheckVerificationAsync().ConfigureAwait(False)
+        If Not Me._settings.IsProviderUrl(Me._page.Url) OrElse Not AppSettings.SelectorConfigured(Me._settings.NewChatSelector) Then Return False
+        If Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False) Then Return False
+        Dim newChat As ILocator = Me._page.Locator(Me._settings.NewChatSelector).And(Me._page.Locator(":visible"))
+        Try
+            Dim matches As Integer = Await newChat.CountAsync().ConfigureAwait(False)
+            If matches = 0 AndAlso AppSettings.SelectorConfigured(Me._settings.SidebarMenuSelector) Then
+                Dim sidebar As ILocator = Me._page.Locator(Me._settings.SidebarMenuSelector).And(Me._page.Locator(":visible"))
+                If Await sidebar.CountAsync().ConfigureAwait(False) <> 1 Then
+                    Me._report("Sidebar fallback unavailable: sidebar control missing or ambiguous.")
+                    Return False
+                End If
+                token.ThrowIfCancellationRequested()
+                Await sidebar.ClickAsync(New LocatorClickOptions With {.Timeout = AppSettings.Milliseconds(Me._settings.ActionTimeoutSeconds)}).ConfigureAwait(False)
+            End If
+            Await newChat.First.WaitForAsync(New LocatorWaitForOptions With {.State = WaitForSelectorState.Visible, .Timeout = AppSettings.Milliseconds(Me._settings.ActionTimeoutSeconds)}).ConfigureAwait(False)
+            If Await newChat.CountAsync().ConfigureAwait(False) <> 1 Then
+                Me._report("Sidebar fallback unavailable: new conversation control is ambiguous.")
+                Return False
+            End If
+            token.ThrowIfCancellationRequested()
+            If Not Me._settings.IsProviderUrl(Me._page.Url) OrElse Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False) Then Return False
+            Me._report("Opening a new conversation using the sidebar fallback.")
+            Await newChat.ClickAsync(New LocatorClickOptions With {.Timeout = AppSettings.Milliseconds(Me._settings.ActionTimeoutSeconds)}).ConfigureAwait(False)
+            Return True
+        Catch ex As PlaywrightException
+            Me._report($"Sidebar fallback failed: {ex.Message}")
+            Return False
+        Catch ex As System.TimeoutException
+            Me._report($"Sidebar fallback timed out: {ex.Message}")
+            Return False
+        End Try
     End Function
 
     ' Only interact with the visible upload menu. Its button is a toggle, so
@@ -713,6 +772,7 @@ Partial Friend Class ChatbotWebClient
     '''
     ''' <exception cref="InvalidOperationException">The attachment or send control is ambiguous, or the provider reports an attachment upload error.</exception>
     Private Async Function AttachmentReadinessAsync(preview As ILocator, composer As ILocator, fileName As String, requireSend As Boolean) As Task(Of String)
+        If Me._settings.Definition.Workflow = ProviderWorkflow.DirectImage Then Return Await Me.DirectAttachmentReadinessAsync(preview, fileName, requireSend).ConfigureAwait(False)
         Dim count As Integer = Await Me.AttachmentCountAsync(preview, composer, fileName, requireReady:=True).ConfigureAwait(False)
         If count > 1 Then Throw New InvalidOperationException("More than one attachment was found. No request was sent.")
         If Me._settings.Definition.Workflow <> ProviderWorkflow.ChatGPT Then Return If(count = 1, "ready", "waiting for preview")
@@ -751,14 +811,14 @@ Partial Friend Class ChatbotWebClient
             Await Me.CheckVerificationAsync().ConfigureAwait(False)
             Dim state As String = Await Me.AttachmentReadinessAsync(preview, composer, fileName, requireSend).ConfigureAwait(False)
             token.ThrowIfCancellationRequested()
-            If isChatGPT AndAlso Not String.Equals(state, lastState, StringComparison.Ordinal) Then
-                Me._report("ChatGPT attachment: " & state & " — " & fileName)
+            If (isChatGPT OrElse Me._settings.Definition.Workflow = ProviderWorkflow.DirectImage) AndAlso Not String.Equals(state, lastState, StringComparison.Ordinal) Then
+                Me._report($"{Me._settings.Definition.DisplayName} attachment: {state} — {fileName}")
             End If
             lastState = state
             If state = "ready" Then
-                If Not isChatGPT Then Return
+                If Not isChatGPT AndAlso Me._settings.Definition.Workflow <> ProviderWorkflow.DirectImage Then Return
                 If Not readySince.IsRunning Then readySince.Start()
-                If readySince.ElapsedMilliseconds >= ChatGPTAttachmentStableMilliseconds Then Return
+                If readySince.ElapsedMilliseconds >= If(isChatGPT, ChatGPTAttachmentStableMilliseconds, DirectReadinessStableMilliseconds) Then Return
             Else
                 readySince.Reset()
             End If
@@ -774,7 +834,7 @@ Partial Friend Class ChatbotWebClient
         If isChatGPT Then
             Throw New InvalidOperationException($"ChatGPT attachment '{fileName}' did not become ready in {timeoutSeconds} s (last state: {lastState}). No request was sent.")
         End If
-        Throw New InvalidOperationException("The file was supplied to the browser, but its attachment preview could not be confirmed. No request was sent. Check the attachment preview selector in Settings.")
+        Throw New InvalidOperationException($"The file was supplied to the browser, but its attachment preview could not be confirmed. No request was sent. Last state: {lastState}. Check the attachment preview selector in Settings.")
     End Function
 
     ''' <summary>Removes unsent image request content from the composer and verifies that the editor is clear.</summary>
@@ -830,6 +890,7 @@ Partial Friend Class ChatbotWebClient
     Public Async Function PrepareAsync(imagePath As String, prompt As String, token As CancellationToken, Optional requireEmptyDraft As Boolean = False) As Task
         Me._settings.Definition.EnsureQueueSupported()
         Me._chatGPTPreparedFileName = ""
+        Me._directPreparedFile = ""
         Await Me.CheckVerificationAsync().ConfigureAwait(False)
         Me.RequirePage()
         token.ThrowIfCancellationRequested()
@@ -888,6 +949,9 @@ Partial Friend Class ChatbotWebClient
         If Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT Then
             Await Me.WaitForAttachmentAsync(preview, composer, Path.GetFileName(absolutePath), token, requireSend:=True).ConfigureAwait(False)
             Me._chatGPTPreparedFileName = Path.GetFileName(absolutePath)
+        ElseIf Me._settings.Definition.Workflow = ProviderWorkflow.DirectImage Then
+            Await Me.WaitForAttachmentAsync(preview, Nothing, Path.GetFileName(absolutePath), token, requireSend:=True).ConfigureAwait(False)
+            Me._directPreparedFile = Path.GetFileName(absolutePath)
         End If
         token.ThrowIfCancellationRequested()
         Me._report("Attachment and prompt ready.")
@@ -945,7 +1009,9 @@ Partial Friend Class ChatbotWebClient
         Dim send As ILocator = Await Me.UniqueAsync(Me._page.Locator(Me._settings.SendSelector), "Send button").ConfigureAwait(False)
         Await Assertions.Expect(send).ToBeEnabledAsync(New LocatorAssertionsToBeEnabledOptions With {.Timeout = AppSettings.Milliseconds(Me._settings.SendEnabledTimeoutSeconds)}).ConfigureAwait(False)
         token.ThrowIfCancellationRequested()
-        If textOnlyFollowUp Then
+        If Me._settings.Definition.Workflow = ProviderWorkflow.DirectImage Then
+            Await Me.ValidateDirectSubmissionAsync(textOnlyFollowUp, token).ConfigureAwait(False)
+        ElseIf textOnlyFollowUp Then
             ' No attachment is involved. Only recheck composer and response identity.
             If Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT Then
                 Await Me.WaitForChatGPTComposerAsync(requireUpload:=False, token:=token).ConfigureAwait(False)
@@ -979,6 +1045,7 @@ Partial Friend Class ChatbotWebClient
     ''' <returns>A task whose result is the logical baseline count for ChatGPT, or the number of matching response elements for Gemini.</returns>
     Public Async Function ResponseCountAsync() As Task(Of Integer)
         Me._settings.Definition.EnsureQueueSupported()
+        If Me._settings.Definition.Workflow = ProviderWorkflow.DirectImage Then Return Await Me.CaptureDirectCountAsync(False).ConfigureAwait(False)
         If Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT Then
             Await Me.ConfirmChatGPTBaselineAsync().ConfigureAwait(False)
             ' The logical completed-turn count must not decrease when ChatGPT
@@ -992,6 +1059,7 @@ Partial Friend Class ChatbotWebClient
     ''' <returns>A task whose result is the number of matching user turns.</returns>
     Public Async Function UserTurnCountAsync() As Task(Of Integer)
         Me._settings.Definition.EnsureQueueSupported()
+        If Me._settings.Definition.Workflow = ProviderWorkflow.DirectImage Then Return Await Me.CaptureDirectCountAsync(True).ConfigureAwait(False)
         Return Await Me._page.Locator(Me._settings.UserTurnSelector).CountAsync().ConfigureAwait(False)
     End Function
 
@@ -1004,6 +1072,7 @@ Partial Friend Class ChatbotWebClient
     ''' <exception cref="OperationCanceledException">Cancellation has been requested.</exception>
     Public Async Function WaitForResultAsync(previousResponses As Integer, previousUsers As Integer, token As CancellationToken) As Task(Of GenerationResult)
         Me._settings.Definition.EnsureQueueSupported()
+        If Me._settings.Definition.Workflow = ProviderWorkflow.DirectImage Then Return Await Me.WaitForDirectResultAsync(previousResponses, previousUsers, token).ConfigureAwait(False)
         Dim timer As Stopwatch = Stopwatch.StartNew()
         Dim stable As Integer = 0
         Dim lastSignature As String = ""
@@ -1329,6 +1398,8 @@ Partial Friend Class ChatbotWebClient
                 End Try
             Case ProviderWorkflow.ChatGPT
                 Return Await Me.DownloadChatGPTAsync(response, sourcePath, token).ConfigureAwait(False)
+            Case ProviderWorkflow.DirectImage
+                Return Await Me.DownloadDirectImageAsync(sourcePath, token).ConfigureAwait(False)
             Case Else
                 Throw New InvalidOperationException(Me._settings.Definition.CalibrationMessage)
         End Select

@@ -23,6 +23,8 @@ Friend Enum ProviderWorkflow
     Gemini
     ''' <summary>Uses the existing ChatGPT workflow.</summary>
     ChatGPT
+    ''' <summary>Uses the shared direct image download workflow.</summary>
+    DirectImage
 End Enum
 
 ''' <summary>Defines the stable identity, local data and browser capabilities of a chatbot.</summary>
@@ -41,6 +43,8 @@ Friend NotInheritable Class ProviderDefinition
     Public ReadOnly Property OutputDirectoryName As String
     ''' <summary>Gets the workflow implemented for this provider.</summary>
     Public ReadOnly Property Workflow As ProviderWorkflow
+    ''' <summary>Gets the DOM contract for the direct image workflow, when applicable.</summary>
+    Public ReadOnly Property DirectImage As DirectImageProfile
     ''' <summary>Additional explicitly accepted HTTPS hosts, if any.</summary>
     Private ReadOnly _alternateHost As String
 
@@ -52,8 +56,10 @@ Friend NotInheritable Class ProviderDefinition
     ''' <param name="outputDirectoryName">The default image output folder name.</param>
     ''' <param name="workflow">The implemented browser workflow.</param>
     ''' <param name="alternateHost">An optional exact alternate HTTPS host.</param>
+    ''' <param name="directImage">The optional direct image DOM contract.</param>
     Public Sub New(id As ChatProvider, displayName As String, homeUrl As String, directoryName As String,
-                   outputDirectoryName As String, workflow As ProviderWorkflow, Optional alternateHost As String = "")
+                   outputDirectoryName As String, workflow As ProviderWorkflow, Optional alternateHost As String = "", Optional directImage As DirectImageProfile = Nothing)
+        If workflow = ProviderWorkflow.DirectImage AndAlso directImage Is Nothing Then Throw New ArgumentNullException(NameOf(directImage))
         Me.Id = id
         Me.DisplayName = displayName
         Me.HomeUrl = homeUrl
@@ -61,13 +67,14 @@ Friend NotInheritable Class ProviderDefinition
         Me.LogoResourceName = $"WCIP.Providers.{directoryName}.png"
         Me.OutputDirectoryName = outputDirectoryName
         Me.Workflow = workflow
+        Me.DirectImage = directImage
         Me._alternateHost = alternateHost
     End Sub
 
     ''' <summary>Gets whether the provider has an implemented automatic queue workflow.</summary>
     Public ReadOnly Property SupportsQueue As Boolean
         Get
-            Return Me.Workflow = ProviderWorkflow.Gemini OrElse Me.Workflow = ProviderWorkflow.ChatGPT
+            Return Me.Workflow = ProviderWorkflow.Gemini OrElse Me.Workflow = ProviderWorkflow.ChatGPT OrElse Me.Workflow = ProviderWorkflow.DirectImage
         End Get
     End Property
 
@@ -103,6 +110,8 @@ Friend NotInheritable Class ProviderDefinition
                 Return settings.UpgradeSelectors()
             Case ProviderWorkflow.ChatGPT
                 Return settings.ApplyChatGPTSelectorDefaults()
+            Case ProviderWorkflow.DirectImage
+                Return Me.DirectImage.ApplyDefaults(settings)
             Case Else
                 Return False
         End Select
@@ -115,8 +124,8 @@ Friend Module ProviderCatalog
     Public ReadOnly All As IReadOnlyList(Of ProviderDefinition) = Array.AsReadOnly(Of ProviderDefinition)(New ProviderDefinition() {
         New ProviderDefinition(ChatProvider.Gemini, "Gemini", AppSettings.GeminiUrl, "Gemini", "Generated AI Images", ProviderWorkflow.Gemini),
         New ProviderDefinition(ChatProvider.ChatGPT, "ChatGPT", "https://chatgpt.com/", "ChatGPT", "ChatGPT Generated Images", ProviderWorkflow.ChatGPT),
-        New ProviderDefinition(ChatProvider.Grok, "Grok", "https://grok.com/", "Grok", "Grok Generated Images", ProviderWorkflow.CalibrationOnly),
-        New ProviderDefinition(ChatProvider.MetaAI, "Meta AI", "https://meta.ai/", "MetaAI", "Meta AI Generated Images", ProviderWorkflow.CalibrationOnly, "www.meta.ai")
+        New ProviderDefinition(ChatProvider.Grok, "Grok", "https://grok.com/", "Grok", "Grok Generated Images", ProviderWorkflow.DirectImage, directImage:=DirectImageProfile.Grok),
+        New ProviderDefinition(ChatProvider.MetaAI, "Meta AI", "https://www.meta.ai/", "MetaAI", "Meta AI Generated Images", ProviderWorkflow.DirectImage, "meta.ai", DirectImageProfile.MetaAI)
     })
 
     ''' <summary>Resolves the registered definition for a persisted provider identifier.</summary>

@@ -277,11 +277,11 @@ Partial Public Class AppSettings
     ''' <summary>Delay before refreshing the preview after a resize. Milliseconds.</summary>
     <Category("Preview"), Description("Delay before refreshing the preview after a resize. Milliseconds."), DisplayName("Preview Debounce (ms)")>
     Public Property PreviewDebounceMilliseconds As Integer = 180
-    ''' <summary>Legacy new-conversation selector retained for settings compatibility. Navigation now uses HomeUrl.</summary>
-    <Browsable(False)>
+    ''' <summary>Optional new conversation control used if direct navigation cannot confirm a fresh conversation.</summary>
+    <Category("Selectors"), Description("Fallback new conversation control used when direct navigation fails."), DisplayName("New conversation selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
     Public Property NewChatSelector As String = "[data-test-id='overflow-container'] >> role=link[name=/Nueva conversación|New chat|New conversation/i]"
-    ''' <summary>Legacy sidebar selector retained for settings compatibility. No sidebar interaction is required.</summary>
-    <Browsable(False)>
+    ''' <summary>Optional control that opens the sidebar when the new conversation control is hidden.</summary>
+    <Category("Selectors"), Description("Fallback control used to open the sidebar when necessary."), DisplayName("Sidebar menu selector"), TypeConverter(GetType(NonEmptySelectorConverter))>
     Public Property SidebarMenuSelector As String = "role=button[name=/^(Menú principal|Main menu)$/i]"
     ''' <summary>Optional unique input[type=file] for direct attachment; if not configured, use the captured file chooser via the upload menu.</summary>
     <Category("Selectors"), Description("Optional unique input[type=file] for direct attachment; if not configured, use the captured file chooser via the upload menu."), DisplayName("Direct file input selector"), TypeConverter(GetType(NonEmptySelectorConverter))>

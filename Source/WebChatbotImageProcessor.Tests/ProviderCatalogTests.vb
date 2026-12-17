@@ -22,7 +22,7 @@ Imports Xunit
 
 #Region " ProviderCatalogTests "
 
-''' <summary>Verifies provider registration, isolated settings and calibration-only workflows without launching the application.</summary>
+''' <summary>Verifies provider registration, isolated settings and direct image workflows without launching the application.</summary>
 Public NotInheritable Class ProviderCatalogTests
     ''' <summary>Initializes a new instance of the <see cref="ProviderCatalogTests"/> class.</summary>
     Public Sub New()
@@ -56,7 +56,7 @@ Public NotInheritable Class ProviderCatalogTests
     <InlineData(ChatProvider.Gemini, "Gemini", "https://gemini.google.com/app")>
     <InlineData(ChatProvider.ChatGPT, "ChatGPT", "https://chatgpt.com/")>
     <InlineData(ChatProvider.Grok, "Grok", "https://grok.com/")>
-    <InlineData(ChatProvider.MetaAI, "MetaAI", "https://meta.ai/")>
+    <InlineData(ChatProvider.MetaAI, "MetaAI", "https://www.meta.ai/")>
     Public Sub ProviderDataRemainsIsolated(provider As ChatProvider, folder As String, home As String)
         Dim settings As AppSettings = AppSettings.Defaults(provider)
         Assert.Equal(provider, settings.Provider)
@@ -72,25 +72,44 @@ Public NotInheritable Class ProviderCatalogTests
         Next
     End Sub
 
-    ''' <summary>Verifies that uncalibrated providers cannot inherit existing automation or lose user-entered selectors.</summary>
-    ''' <param name="provider">The uncalibrated provider.</param>
+    ''' <summary>Verifies direct image provider defaults and preservation of custom selectors.</summary>
+    ''' <param name="provider">The direct image provider.</param>
     <Theory>
     <InlineData(ChatProvider.Grok)>
     <InlineData(ChatProvider.MetaAI)>
-    Public Sub CalibrationProvidersDoNotInheritSelectors(provider As ChatProvider)
+    Public Sub DirectImageProvidersHaveIndependentSelectors(provider As ChatProvider)
         Dim settings As AppSettings = AppSettings.Defaults(provider)
-        Assert.False(settings.Definition.SupportsQueue)
-        Assert.Throws(Of InvalidOperationException)(Sub() settings.Definition.EnsureQueueSupported())
-        For Each prop As PropertyDescriptor In TypeDescriptor.GetProperties(settings)
-            If prop.Name.EndsWith("Selector", StringComparison.Ordinal) AndAlso Not prop.IsReadOnly Then
-                Assert.Equal(AppSettings.UnconfiguredSelector, DirectCast(prop.GetValue(settings), String))
-            End If
+        Assert.True(settings.Definition.SupportsQueue)
+        Assert.Equal(ProviderWorkflow.DirectImage, settings.Definition.Workflow)
+        settings.Definition.EnsureQueueSupported()
+        For Each selector As String In {settings.EditorSelector, settings.AttachmentMenuSelector, settings.UploadActionSelector, settings.AttachmentPreviewSelector, settings.SendSelector, settings.UserTurnSelector, settings.ResponseSelector, settings.BusySelector, settings.CompletionSelector, settings.GeneratedImageSelector, settings.DownloadSelector, settings.NewChatSelector, settings.SidebarMenuSelector}
+            Assert.True(AppSettings.SelectorConfigured(selector))
         Next
+        Assert.False(AppSettings.SelectorConfigured(settings.ImageModeSelector))
+        Assert.False(AppSettings.SelectorConfigured(settings.DirectFileInputSelector))
+        Assert.False(AppSettings.SelectorConfigured(settings.DownloadDialogSelector))
+        Dim editor As String = settings.EditorSelector
         settings.EditorSelector = "button[data-testid='custom-control']"
-        Assert.False(settings.Definition.UpgradeSelectors(settings))
+        settings.SendSelector = AppSettings.UnconfiguredSelector
+        Assert.True(settings.Definition.UpgradeSelectors(settings))
         Assert.Equal("button[data-testid='custom-control']", settings.EditorSelector)
+        Assert.True(AppSettings.SelectorConfigured(settings.SendSelector))
+        Assert.False(settings.Definition.UpgradeSelectors(settings))
         settings.RestoreVisibleDefaults()
-        Assert.Equal(AppSettings.UnconfiguredSelector, settings.EditorSelector)
+        Assert.Equal(editor, settings.EditorSelector)
+    End Sub
+
+    ''' <summary>Verifies that reordered, replaced, duplicate or unmounted messages cannot be confused with the next response.</summary>
+    <Fact>
+    Public Sub DirectMessageIdentityChecksRejectAmbiguousSnapshots()
+        Dim baseline As String() = {"a", "b"}
+        Assert.True(ChatbotWebClient.DirectSequenceConsistent(baseline, {"a", "b"}))
+        Assert.True(ChatbotWebClient.DirectSequenceConsistent(baseline, {"a", "b", "c"}))
+        Assert.False(ChatbotWebClient.DirectSequenceConsistent(baseline, {"b", "a", "c"}))
+        Assert.False(ChatbotWebClient.DirectSequenceConsistent(baseline, {"b", "c"}))
+        Assert.False(ChatbotWebClient.DirectSequenceConsistent(baseline, {"a", "b", "b"}))
+        Assert.False(ChatbotWebClient.DirectSequenceConsistent(baseline, {"a", "b", "c", "d"}))
+        Assert.False(ChatbotWebClient.DirectSequenceConsistent(baseline, Nothing))
     End Sub
 
     ''' <summary>Verifies that the existing workflows remain enabled and keep their original defaults.</summary>

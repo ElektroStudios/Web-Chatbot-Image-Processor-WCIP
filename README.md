@@ -1,4 +1,4 @@
-﻿<!-- Common Project Tags:
+<!-- Common Project Tags:
 command-line 
 console-applications 
 desktop-app 
@@ -111,7 +111,7 @@ _These demos may show an earlier version of the application._
 
 - Batch image processing with a configurable prompt and separate Gemini and ChatGPT modes.
 - Persistent Chrome profiles, settings and processing history for each provider.
-- Grok and Meta AI modes for manual sign-in and Playwright selector recording (automatic processing is not implemented yet).
+- Grok and Meta AI modes with initial automatic image processing, manual sign-in and Playwright selector recording.
 - Optional folder scanning, subdirectory support and cancellable processing.
 - Automatic downloads and optional archival of successfully processed originals.
 - History review with sorting, selection, bulk status updates and database reset with backup.
@@ -121,7 +121,7 @@ _These demos may show an earlier version of the application._
 
 - Requires access to the selected chatbot through Google Chrome. Account limits, content decisions and service restrictions still apply.
 - Changes to the chatbot websites may require updating selectors in Settings.
-- Grok and Meta AI are currently calibration-only: use Codegen to record the browser workflow. Their queues remain disabled until provider-specific automation is implemented and verified.
+- Grok and Meta AI share a direct-image workflow with provider-specific selectors. Their initial implementation requires live browser validation. If message identity, attachment readiness or download controls become ambiguous, the queue stops instead of selecting an arbitrary response. Use Codegen to recalibrate selectors when needed.
 - Image availability, generation quality and output resolution depend on the selected service.
 
 ## 📝 Requirements
