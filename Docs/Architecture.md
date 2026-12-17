@@ -25,8 +25,8 @@ The solution is `Source/WebChatbotImageProcessor.sln`. The application targets V
 
 | Provider | Selector defaults and migrations | Browser workflow |
 | :--- | :--- | :--- |
-| Gemini | `Providers/Gemini/AppSettings.Gemini.vb` | `ChatbotWebClient.Gemini.vb` |
 | ChatGPT | `Providers/ChatGPT/AppSettings.ChatGPT.vb` | `ChatbotWebClient.ChatGPT.vb` |
+| Gemini | `Providers/Gemini/AppSettings.Gemini.vb` | `ChatbotWebClient.Gemini.vb` |
 | Grok | `Providers/Grok/AppSettings.Grok.vb` | `Providers/DirectImage/ChatbotWebClient.DirectImage.vb` |
 | Meta AI | `Providers/MetaAI/AppSettings.MetaAI.vb` | Shared direct-image workflow and `Providers/MetaAI/ChatbotWebClient.MetaAI.vb` |
 

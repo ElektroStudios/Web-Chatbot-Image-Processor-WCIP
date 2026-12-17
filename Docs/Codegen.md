@@ -18,7 +18,7 @@ WCIP integrates the Playwright Inspector so that you can record browser interact
 
 ## Identify reliable selectors
 
-Prefer stable attributes and accessible roles over long chains of generated CSS classes or positional indexes. For example, a control recorded as `GetByTestId("composer-send-button")` can be represented as the CSS selector `[data-testid='composer-send-button']`. A localized control may require a Playwright role selector such as `role=button[name=/^(Send|Enviar)$/i]`. These are examples; inspect the actual provider before applying them.
+Prefer stable attributes and accessible roles over long chains of generated CSS classes or positional indexes. For example, a control recorded as `GetByTestId("composer-send-button")` can be represented as the CSS selector `[data-testid='composer-send-button']`. A localized control may require a Playwright role selector such as `role=button[name=/^(Send|Enviar)$/i]`. These are examples; inspect the actual provider before applying them. Record the actual interface language and verify both English and Spanish variants when contributing shared defaults; do not assume that a translated label is present in the DOM.
 
 Open Chrome DevTools with **F12** or **Ctrl+Shift+I**, use the element picker (**Ctrl+Shift+C**) and choose **Copy → Copy outerHTML** for the relevant element. Include only the necessary element and nearby container. For problems with replies or downloads, capture both the user turn and the corresponding assistant turn, including message identity attributes, completion state and the download control. Distinguish the generated image from the original attachment and earlier responses.
 
@@ -27,6 +27,8 @@ Check the element in the state where WCIP needs it (empty composer, attached fil
 ## Apply and verify changes
 
 In **Settings**, edit only the relevant provider's selector properties and click **Save settings**. `(Not configured)` is the explicit marker for an unavailable optional selector. Do not replace required message identity controls with broad selectors just to make a run continue.
+
+Codegen records web interactions, not the meaning of chatbot replies. For a new language, changing selectors may not be sufficient: unrecognized errors, quota notices or refusals can require updates to the built-in response classifier. Include the exact relevant message and its language in a report (redact private information). See [Language setup](GettingStarted.md#language-setup).
 
 Test one or two permitted requests before running a large batch. If a changed DOM requires different navigation, identity tracking, attachment readiness or download behavior, selector changes alone may not be sufficient; report the recording and relevant HTML to the developer.
 

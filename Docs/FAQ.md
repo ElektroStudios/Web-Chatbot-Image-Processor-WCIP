@@ -30,6 +30,10 @@ Yes. Each provider has separate history, settings and a dedicated Chrome profile
 
 A missing or ambiguous control, changed message identity, failed submission/download or unresolved conversation recovery can stop the queue. Review the Activity Log and [Troubleshooting](Troubleshooting.md). Do not blindly requeue a request if the provider may already have accepted it.
 
+### Do I need to use English or change Windows language?
+
+No. WCIP targets English and Spanish chatbot interfaces and diagnostic messages. English is recommended for Chrome and the chatbot when setting up a new provider. Other languages may need selector or response-classifier changes; changing Windows is not required. See [Language setup](GettingStarted.md#language-setup).
+
 ### Can Codegen fix selectors automatically?
 
 No. It records actions and helps identify elements. Edit the appropriate selector in Settings or report a workflow change to the developer. See the [Codegen Guide](Codegen.md).

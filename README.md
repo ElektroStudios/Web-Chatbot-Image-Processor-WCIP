@@ -62,26 +62,11 @@ winforms
 
 ## 👋 Introduction
 
-**Web Chatbot Image Processor (WCIP)** is a Windows desktop application designed to automate batch AI-powered image editing through the web interfaces of **Google Gemini**, **OpenAI ChatGPT**, **xAI Grok** and **Meta AI**, without requiring API keys or direct API integration.
+**Web Chatbot Image Processor (WCIP)** is a Windows desktop application that automates batch AI-powered image editing through the web interfaces of **Google Gemini**, **OpenAI ChatGPT**, **xAI Grok** and **Meta AI**.
 
-Imagine having hundreds or thousands of images that you want to transform, enhance, restore, or restyle using artificial intelligence. Normally, you would have to upload each image manually, enter your prompt, wait for the AI to generate the result, download it, and repeat the entire process for every single image.
+Select a chatbot, a folder of images and a reusable prompt. WCIP uploads each image, submits the prompt, monitors the response, optionally downloads the result and records the outcome in a persistent history. You can review the originals and generated images side by side afterwards.
 
-**WCIP automates this entire repetitive workflow for you.**
-
-Simply select a folder containing your images, write a custom prompt describing how you want the AI to modify them, select your preferred chatbot, and start the processing queue.
-
-For each image, WCIP automatically:
-
-- Uploads the original image to the selected chatbot.
-- Submits your custom prompt together with the image.
-- Waits for the AI-generated result.
-- Downloads the resulting image when automatic downloads are enabled.
-- Records the processing outcome and maintains a persistent history.
-- Moves on to the next image in the queue.
-
-Possible use cases include transforming digital illustrations into photorealistic images, restoring old photographs, enhancing image details, applying artistic styles, modifying backgrounds, or performing any other image-to-image transformation supported by the selected chatbot.
-
-WCIP interacts directly with the chatbot's web interface through Google Chrome using your existing account and its available image generation capabilities. All AI processing is performed remotely by the selected service, rather than by a locally installed AI model.
+Use it to restore photographs, restyle illustrations, enhance images or perform other image-editing tasks supported by your chosen service. Image processing takes place remotely through Google Chrome using your existing account; no API key or local AI model is required.
 
 **One folder. One prompt. Hundreds of images. No repetitive manual work.**
 
@@ -92,6 +77,28 @@ I developed WCIP to process large collections of images using web-based AI image
 ##### ⚡ The Real Question
 
 ###### Why spend hours repeating the same image editing workflow manually when WCIP can manage the queue for you?
+
+## 📝 Requirements
+
+- Microsoft Windows 10 or 11 (x64).
+- [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0).
+- [Google Chrome](https://www.google.com/chrome/) and access to at least one supported service: [Google Gemini](https://gemini.google.com/app), [OpenAI ChatGPT](https://chatgpt.com/), [xAI Grok](https://grok.com/) or [Meta AI](https://www.meta.ai/).
+
+## 🚀 Getting Started
+
+> [!IMPORTANT]
+> **Web language compatibility:** WCIP's automation targets English and Spanish chatbot interfaces and response messages. English is recommended for the Chrome profile and the chatbot's own language settings. Other languages may require custom selectors and changes to the response-classification patterns. Windows itself can remain in your preferred language. See [Language setup](Docs/GettingStarted.md#language-setup) for details.
+
+1. Download an available Windows x64 release from the **[Releases page](https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/releases/latest)**, extract it and run `WebChatbotImageProcessor.exe`.
+2. In **Processing**, choose your chatbot using **Change mode**. Use **Sign in (normal Chrome)** to sign in and configure the browser and service language if needed. Close that Chrome session when finished.
+3. Set the **Source folder**, **Output folder** and **Prompt template**. Enable **Automatically download generated AI images** to save results.
+4. Click **Start queue**. Start with a few images and monitor the **Activity Log**; WCIP scans the source folder automatically.
+5. Open **History** to review results and compare original and generated images.
+
+> [!TIP]
+> Leave **Move source images after successful download** disabled for your first batch. Enable it later if you want WCIP to archive successfully processed originals.
+
+See the [Getting Started guide](Docs/GettingStarted.md) for detailed setup instructions or the [User Guide](Docs/UserGuide.md) for everyday use.
 
 ## 🖼️ Screenshots
 
@@ -118,34 +125,22 @@ _These demos may show an earlier version of the application._
 - Automatic folder scanning when starting the queue, optional manual scanning, subdirectory support and cancellable processing.
 - Automatic downloads and optional archival of successfully processed originals.
 - History review with sorting, selection, bulk status updates and database reset with backup.
-- Dark Windows Forms interface with image previews, activity log and configurable web selectors supporting English and Spanish.
+- Dark Windows Forms interface with image previews, an activity log and provider-specific, configurable web selectors.
 - Built-in Playwright Codegen access to inspect and recalibrate web interactions.
 
 ## ⚠️ Limitations
 
 - Requires access to the selected chatbot through Google Chrome. Account limits, content decisions and service restrictions still apply.
-- Changes to the chatbot websites may require updating selectors in Settings.
+- Website changes may require recalibrating selectors in Settings or updating the automation code. Language-specific response recognition may also need updates; see [Language setup](Docs/GettingStarted.md#language-setup).
 - Provider interfaces and behavior differ and may change independently. Grok and Meta AI support automated processing, but their newer integrations may require additional selector calibration and live browser validation.
 - If message identity, attachment readiness or download controls cannot be verified, processing may stop rather than select an unrelated response. Use the built-in Codegen button or Chrome DevTools to inspect changed controls.
 - Image availability, generation quality and output resolution depend on the selected service.
-
-## 📝 Requirements
-
-- Microsoft Windows 10 or 11 (x64).
-- [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0).
-- [Google Chrome](https://www.google.com/chrome/) and access to at least one supported service: [Google Gemini](https://gemini.google.com/app), [OpenAI ChatGPT](https://chatgpt.com/), [xAI Grok](https://grok.com/) or [Meta AI](https://www.meta.ai/).
-
-## 🚀 Getting Started
-
-Download an available Windows x64 release from the **[Releases page](https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/releases/latest)**, select your chatbot, sign in with **Sign in (normal Chrome)**, configure your source/output folders and prompt, and click **Start queue**.
-
-See the [Getting Started guide](Docs/GettingStarted.md) for the complete installation and initial setup instructions.
 
 ## 📚 Documentation
 
 | Document | Description |
 | :--- | :--- |
-| [🚀 Getting Started](Docs/GettingStarted.md) | Installation, initial setup, and chatbot sign-in. |
+| [🚀 Getting Started](Docs/GettingStarted.md) | Installation, language setup, chatbot sign-in, and your first batch. |
 | [📖 User Guide](Docs/UserGuide.md) | Batch processing, history, image previews, and comparison. |
 | [⚙️ Settings Reference](Docs/Settings.md) | Configuration options, defaults, retries, quotas, and selectors. |
 | [🛠️ Playwright Codegen Guide](Docs/Codegen.md) | Record browser interactions and inspect controls for selector calibration. |

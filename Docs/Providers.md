@@ -6,10 +6,14 @@ All four providers use Chrome and support automated queues in the current source
 
 | Provider | Website | Default output folder (under Pictures) | Workflow |
 | :--- | :--- | :--- | :--- |
-| Gemini | [gemini.google.com](https://gemini.google.com/app) | `Generated AI Images` | Dedicated Gemini workflow, including direct or menu-based full-size download routes. |
 | ChatGPT | [chatgpt.com](https://chatgpt.com/) | `ChatGPT Generated Images` | Dedicated ChatGPT workflow, with message identity tracking and image choice handling. |
+| Gemini | [gemini.google.com](https://gemini.google.com/app) | `Generated AI Images` | Dedicated Gemini workflow, including direct or menu-based full-size download routes. |
 | Grok | [grok.com](https://grok.com/) | `Grok Generated Images` | Shared direct-image workflow with Grok-specific DOM attributes and selectors. |
 | Meta AI | [meta.ai](https://www.meta.ai/) | `Meta AI Generated Images` | Shared direct-image workflow with Meta AI-specific selectors, draft verification and conversation recovery. |
+
+## Language compatibility
+
+All providers target English and Spanish for localized controls and diagnostic text. The actual interface can depend on Chrome preferences, account settings and service behavior. Prefer English for initial setup and troubleshooting; other languages may need selector calibration and response-classifier changes. See [Language setup](GettingStarted.md#language-setup).
 
 ## Gemini and ChatGPT
 

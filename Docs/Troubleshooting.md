@@ -7,6 +7,7 @@
 | Chrome cannot start | Verify the configured Chrome executable, Windows x64 runtime, and that no other process is using the dedicated profile. |
 | The chatbot asks you to sign in or verify your account | Close the automated browser and use **Sign in (normal Chrome)**. Complete verification yourself; if the service does not allow access, stop and consult the provider. |
 | A selector times out or cannot find a control | Inspect the actual page using **Codegen…**. Check the provider, localization, current page and whether a dialog obscures the control. |
+| A quota, error or refusal message is not recognized correctly | Check the language of the actual message, not just the website menus. Try a supported language for future requests and report the exact diagnostic text and provider if it remains unrecognized. Selector calibration alone cannot change response classification. See [Language setup](GettingStarted.md#language-setup). |
 | Attachment preview cannot be verified | Check the original file, supported format, the actual attachment preview selector and upload/preview timeouts. Do not assume a submission occurred. |
 | Response times out | Check whether the service is still generating, the response timeout, completion selectors and progress indicators. Temporary failures may consume the retry budget. |
 | Message identities changed or older messages are no longer mounted | Review the conversation; a fresh conversation or updated workflow may be necessary. Avoid manual interaction in an active automated session. |

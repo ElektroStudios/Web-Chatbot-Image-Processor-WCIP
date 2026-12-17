@@ -87,7 +87,7 @@ Quota handling uses a separate interval. This is the application's wait duration
 
 ## Selectors
 
-Selectors identify elements in the provider's website. The property names below are shared, but their values and availability are provider-specific. Required selectors must be configured; optional ones may use `(Not configured)`. Consult [Codegen](Codegen.md) before changing any value.
+Selectors identify elements in the provider's website. The property names below are shared, but their values and availability are provider-specific. Required selectors must be configured; optional ones may use `(Not configured)`. Consult [Codegen](Codegen.md) before changing any value. Localized selector values can be edited here; the regular expressions that classify chatbot replies and quota/error notifications are part of the application code, not PropertyGrid settings. See [Language setup](GettingStarted.md#language-setup).
 
 | Property-grid name | Purpose |
 | :--- | :--- |
