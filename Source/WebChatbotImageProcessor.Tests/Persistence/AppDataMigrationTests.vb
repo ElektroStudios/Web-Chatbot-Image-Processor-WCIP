@@ -4,6 +4,7 @@ Option Infer Off
 
 Imports System
 Imports System.IO
+Imports System.Runtime.ExceptionServices
 Imports WebChatbotImageProcessor
 Imports Xunit
 
@@ -24,6 +25,34 @@ Public NotInheritable Class AppDataMigrationTests
     <Fact>
     Public Sub FreshInstallationCreatesProviderDirectories()
         TestWorkspace.Run(AddressOf Fresh)
+    End Sub
+
+    ''' <summary>Verifies that missing legacy paths do not raise first-chance I/O exceptions during startup.</summary>
+    <Fact>
+    Public Sub MissingLegacyPathsDoNotThrowFirstChanceExceptions()
+        TestWorkspace.Run(AddressOf VerifyMissingLegacyPaths)
+    End Sub
+
+    ''' <summary>Observes first-chance exceptions on the migration thread during fresh and repeated startup.</summary>
+    ''' <param name="local">The isolated local application data directory used by the migration fixture.</param>
+    Private Shared Sub VerifyMissingLegacyPaths(local As String)
+        Dim threadId As Integer = Environment.CurrentManagedThreadId
+        Dim missingPathExceptions As Integer = 0
+        Dim handler As EventHandler(Of FirstChanceExceptionEventArgs) =
+            Sub(sender As Object, args As FirstChanceExceptionEventArgs)
+                If Environment.CurrentManagedThreadId = threadId AndAlso
+                   (TypeOf args.Exception Is FileNotFoundException OrElse TypeOf args.Exception Is DirectoryNotFoundException) Then
+                    missingPathExceptions += 1
+                End If
+            End Sub
+        AddHandler AppDomain.CurrentDomain.FirstChanceException, handler
+        Try
+            AppDataMigration.Migrate(local)
+            AppDataMigration.Migrate(local)
+        Finally
+            RemoveHandler AppDomain.CurrentDomain.FirstChanceException, handler
+        End Try
+        Xunit.Assert.Equal(0, missingPathExceptions)
     End Sub
 
     ''' <summary>Migrates each historical application data layout without losing content.</summary>

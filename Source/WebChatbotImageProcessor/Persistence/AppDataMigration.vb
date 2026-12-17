@@ -138,12 +138,12 @@ Friend Module AppDataMigration
     ''' <param name="pathValue">The path of the file system entry being inspected.</param>
     ''' <returns>The entry attributes, or Nothing if the entry does not exist.</returns>
     Private Function ReadAttributes(pathValue As String) As FileAttributes?
-        Try
-            Return File.GetAttributes(pathValue)
-        Catch ex As FileNotFoundException
-            Return Nothing
-        Catch ex As DirectoryNotFoundException
-            Return Nothing
-        End Try
+        ' FileSystemInfo reports missing paths with an invalid attribute value on Windows.
+        ' Unlike File.Exists, Attributes also distinguishes unexpected entry types and
+        ' propagates access failures instead of reporting them as missing files.
+        Dim info As New FileInfo(pathValue)
+        Dim attributes As FileAttributes = info.Attributes
+        If attributes = CType(-1, FileAttributes) Then Return Nothing
+        Return attributes
     End Function
 End Module
