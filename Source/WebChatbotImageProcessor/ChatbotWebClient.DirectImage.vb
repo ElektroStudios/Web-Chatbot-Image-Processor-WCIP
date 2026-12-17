@@ -226,7 +226,9 @@ Partial Friend Class ChatbotWebClient
                     End If
                 End If
             End If
-            If Not DirectSequenceConsistent(Me._directUsers, users) OrElse Not DirectSequenceConsistent(Me._directResponses, responses) Then
+            If users Is Nothing OrElse responses Is Nothing OrElse
+               Not DirectSequenceConsistent(Me._directUsers, users) OrElse
+               Not DirectSequenceConsistent(Me._directResponses, responses) Then
                 Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Message identities changed or older messages are no longer mounted. Queue stopped to avoid using the wrong response."}
             End If
             If users.Length = previousUsers + 1 Then
