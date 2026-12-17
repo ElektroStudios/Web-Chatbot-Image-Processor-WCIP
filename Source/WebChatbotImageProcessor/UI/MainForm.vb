@@ -494,6 +494,11 @@ Partial Public Class MainForm
                 Me._fileLabel.Text = "Last queue image: " & Me._fileLabel.Text
             End If
             Try
+                ' An abandoned monitor may still unwind on its original client.
+                ' Never let it access a new browser session or the next queue.
+                If Me._web IsNot Nothing AndAlso Me._web.SessionRetired Then
+                    Me._web = New ChatbotWebClient(AddressOf Me.Log)
+                End If
                 Me.SetBusy(False)
                 Me.RefreshHistory()
             Finally

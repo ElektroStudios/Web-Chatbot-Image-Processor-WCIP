@@ -17,6 +17,17 @@ Partial Friend Class ChatbotWebClient
     Private _context As IBrowserContext
     ''' <summary>The active page used for chatbot operations and download events.</summary>
     Private _page As IPage
+    ''' <summary>Marks a session that must never be reused after a stalled browser operation.</summary>
+    Private _sessionRetired As Integer
+    ''' <summary>Retains the last conversation URL for history when the transport is abandoned.</summary>
+    Private _retiredUrl As String = ""
+
+    ''' <summary>Gets whether the client must be replaced rather than reused.</summary>
+    Friend ReadOnly Property SessionRetired As Boolean
+        Get
+            Return Volatile.Read(Me._sessionRetired) <> 0
+        End Get
+    End Property
     ''' <summary>Indicates that automatic download handling owns incoming browser download events, preventing duplicate manual saves.</summary>
     Private _autoDownloading As Boolean
     ''' <summary>Tracks outstanding tasks that save downloads initiated manually in the browser.</summary>
@@ -70,7 +81,8 @@ Partial Friend Class ChatbotWebClient
     ''' <summary>Gets whether the client has an open browser page.</summary>
     Public ReadOnly Property IsOpen As Boolean
         Get
-            Return Me._page IsNot Nothing AndAlso Not Me._page.IsClosed
+            Dim page As IPage = Me._page
+            Return Not Me.SessionRetired AndAlso page IsNot Nothing AndAlso Not page.IsClosed
         End Get
     End Property
 
@@ -78,7 +90,7 @@ Partial Friend Class ChatbotWebClient
     Public ReadOnly Property HasAutomatedChrome As Boolean
         Get
             Dim context As IBrowserContext = Me._context
-            Return context IsNot Nothing AndAlso context.Pages.Any(Function(page As IPage) Not page.IsClosed)
+            Return Not Me.SessionRetired AndAlso context IsNot Nothing AndAlso context.Pages.Any(Function(page As IPage) Not page.IsClosed)
         End Get
     End Property
 
@@ -104,7 +116,9 @@ Partial Friend Class ChatbotWebClient
     ''' <summary>Gets the current page URL, or an empty string when closed.</summary>
     Public ReadOnly Property CurrentUrl As String
         Get
-            Return If(Me.IsOpen, Me._page.Url, "")
+            If Me.SessionRetired Then Return Me._retiredUrl
+            Dim page As IPage = Me._page
+            Return If(page IsNot Nothing AndAlso Not page.IsClosed, page.Url, "")
         End Get
     End Property
 
@@ -227,6 +241,7 @@ Partial Friend Class ChatbotWebClient
     ''' <exception cref="OperationCanceledException">Cancellation has been requested.</exception>
     Public Async Function OpenAsync(settings As AppSettings, token As CancellationToken, Optional activateExisting As Boolean = False) As Task
         token.ThrowIfCancellationRequested()
+        If Me.SessionRetired Then Throw New InvalidOperationException("The previous Chrome session was interrupted and cannot be reused.")
         Me.EnsureManualChromeClosed()
         Me._settings = settings
         If Me.IsOpen Then
@@ -279,6 +294,21 @@ Partial Friend Class ChatbotWebClient
     ''' <summary>Waits for tracked downloads and closes the browser context.</summary>
     ''' <returns>A task that represents completion of the asynchronous operation.</returns>
     Public Async Function CloseAsync() As Task
+        If Me.SessionRetired Then Return
+        ' Playwright disposal can itself wait for its driver process to exit.
+        ' Run cleanup off the UI thread and never wait indefinitely for it.
+        Dim closing As Task = Task.Run(Function() Me.CloseCoreAsync())
+        Try
+            Await closing.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(False)
+        Catch ex As System.TimeoutException
+            Me.RetireBrowserSession(closing)
+            Throw New InvalidOperationException("Chrome cleanup exceeded 10 seconds. The automation session was detached. Close its Chrome window manually if it remains open.", ex)
+        End Try
+    End Function
+
+    ''' <summary>Completes ordinary browser cleanup on a worker thread.</summary>
+    ''' <returns>A task representing download and browser cleanup.</returns>
+    Private Async Function CloseCoreAsync() As Task
         If Me._page IsNot Nothing Then RemoveHandler Me._page.Download, AddressOf Me.OnDownload
         Dim pending As Task()
         SyncLock Me._manualDownloads
@@ -290,10 +320,30 @@ Partial Friend Class ChatbotWebClient
         Finally
             Me._page = Nothing
             Me._context = Nothing
-            If Me._playwright IsNot Nothing Then Me._playwright.Dispose()
-            Me._playwright = Nothing
+            Me.DisposeTransport()
         End Try
     End Function
+
+    ''' <summary>Disposes the owned Playwright transport exactly once.</summary>
+    Private Sub DisposeTransport()
+        Dim transport As IPlaywright = Interlocked.Exchange(Of IPlaywright)(Me._playwright, Nothing)
+        If transport IsNot Nothing Then transport.Dispose()
+    End Sub
+
+    ''' <summary>Isolates a stalled session and initiates transport cleanup without waiting for the driver.</summary>
+    ''' <param name="pending">The outstanding task that may still complete or fault.</param>
+    Private Sub RetireBrowserSession(pending As Task)
+        ResponseMonitorGuard.ObserveFault(pending)
+        Dim page As IPage = Me._page
+        If page IsNot Nothing Then Me._retiredUrl = page.Url
+        If Interlocked.Exchange(Me._sessionRetired, 1) <> 0 Then Return
+        If page IsNot Nothing Then RemoveHandler page.Download, AddressOf Me.OnDownload
+        ' Keep the old page/context on this retired object. A late continuation
+        ' can never see a newly opened page, and the form will replace this client.
+        Dim cleanup As Task = Task.Run(Sub() Me.DisposeTransport())
+        ResponseMonitorGuard.ObserveFault(cleanup)
+        Me._report("WARNING: Chrome automation session detached after an interrupted browser operation. Close its Chrome window manually if it remains open.")
+    End Sub
 
     ' NOTE:
     ' This diagnostic method is intentionally disabled because Chrome may
@@ -1036,6 +1086,42 @@ Partial Friend Class ChatbotWebClient
     '''
     ''' <exception cref="OperationCanceledException">Cancellation has been requested.</exception>
     Public Async Function WaitForResultAsync(previousResponses As Integer, previousUsers As Integer, token As CancellationToken) As Task(Of GenerationResult)
+        token.ThrowIfCancellationRequested()
+        Me.RequirePage()
+        Dim page As IPage = Me._page
+        Dim interrupted As New TaskCompletionSource(Of String)(TaskCreationOptions.RunContinuationsAsynchronously)
+        Dim crashed As EventHandler(Of IPage) = Sub(sender As Object, target As IPage)
+                                                   interrupted.TrySetResult("Chrome renderer crashed while waiting for the response.")
+                                               End Sub
+        Dim closed As EventHandler(Of IPage) = Sub(sender As Object, target As IPage)
+                                                  interrupted.TrySetResult("Chrome page closed while waiting for the response.")
+                                              End Sub
+        AddHandler page.Crash, crashed
+        AddHandler page.Close, closed
+        Try
+            If page.IsClosed Then interrupted.TrySetResult("Chrome page closed while waiting for the response.")
+            Return Await ResponseMonitorGuard.RunAsync(
+                Function(monitorToken As CancellationToken) Me.WaitForResultCoreAsync(previousResponses, previousUsers, monitorToken),
+                TimeSpan.FromSeconds(Me._settings.ResponseTimeoutSeconds), token, interrupted.Task,
+                AddressOf Me.RetireBrowserSession).ConfigureAwait(False)
+        Catch ex As PlaywrightException When page.IsClosed OrElse ex.Message.Contains("crash", StringComparison.OrdinalIgnoreCase)
+            ' A crash can occur just before event subscription, or surface as a protocol error.
+            Me.RetireBrowserSession(Task.CompletedTask)
+            token.ThrowIfCancellationRequested()
+            Throw New InvalidOperationException("Chrome page failed while waiting for the response. " & ex.Message, ex)
+        Finally
+            RemoveHandler page.Crash, crashed
+            RemoveHandler page.Close, closed
+        End Try
+    End Function
+
+    ''' <summary>Runs the existing provider response monitor under an independently bounded wait.</summary>
+    ''' <param name="previousResponses">The assistant-response count before submission.</param>
+    ''' <param name="previousUsers">The user-turn count before submission.</param>
+    ''' <param name="token">The response monitor cancellation token.</param>
+    ''' <returns>The verified generation result.</returns>
+    Private Async Function WaitForResultCoreAsync(previousResponses As Integer, previousUsers As Integer, token As CancellationToken) As Task(Of GenerationResult)
+        token.ThrowIfCancellationRequested()
         Me._settings.Definition.EnsureQueueSupported()
         If Me._settings.Definition.Workflow = ProviderWorkflow.DirectImage Then Return Await Me.WaitForDirectResultAsync(previousResponses, previousUsers, token).ConfigureAwait(False)
         Dim timer As Stopwatch = Stopwatch.StartNew()
