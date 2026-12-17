@@ -27,21 +27,21 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="WebChatbotImageProcessor.Tests" />
-    <EmbeddedResource Update="MainForm.resx"><DependentUpon>MainForm.vb</DependentUpon></EmbeddedResource>
-    <EmbeddedResource Update="CodegenInstructionsForm.resx"><DependentUpon>CodegenInstructionsForm.vb</DependentUpon></EmbeddedResource>
-    <Compile Update="MainForm.vb"><SubType>Form</SubType></Compile>
-    <Compile Update="MainForm.Designer.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
-    <Compile Update="MainForm.Layout.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
-    <Compile Update="MainForm.HistoryPreview.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
-    <Compile Update="MainForm.ProviderUi.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
-    <Compile Update="MainForm.TabFocus.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
+    <EmbeddedResource Update="UI\MainForm.resx" LogicalName="WebChatbotImageProcessor.MainForm.resources"><DependentUpon>MainForm.vb</DependentUpon></EmbeddedResource>
+    <EmbeddedResource Update="UI\CodegenInstructionsForm.resx" LogicalName="WebChatbotImageProcessor.CodegenInstructionsForm.resources"><DependentUpon>CodegenInstructionsForm.vb</DependentUpon></EmbeddedResource>
+    <Compile Update="UI\MainForm.vb"><SubType>Form</SubType></Compile>
+    <Compile Update="UI\MainForm.Designer.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
+    <Compile Update="UI\MainForm.Layout.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
+    <Compile Update="UI\MainForm.HistoryPreview.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
+    <Compile Update="UI\MainForm.ProviderUi.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
+    <Compile Update="UI\MainForm.TabFocus.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
     <None Remove="Assets\Providers\gemini.png;Assets\Providers\chatgpt.png;Assets\Providers\grok.png;Assets\Providers\metaai.png" />
     <EmbeddedResource Include="Assets\Providers\gemini.png" LogicalName="WCIP.Providers.Gemini.png" />
     <EmbeddedResource Include="Assets\Providers\chatgpt.png" LogicalName="WCIP.Providers.ChatGPT.png" />
     <EmbeddedResource Include="Assets\Providers\grok.png" LogicalName="WCIP.Providers.Grok.png" />
     <EmbeddedResource Include="Assets\Providers\metaai.png" LogicalName="WCIP.Providers.MetaAI.png" />
-    <Compile Update="CodegenInstructionsForm.vb"><SubType>Form</SubType></Compile>
-    <Compile Update="CodegenInstructionsForm.Designer.vb"><DependentUpon>CodegenInstructionsForm.vb</DependentUpon></Compile>
+    <Compile Update="UI\CodegenInstructionsForm.vb"><SubType>Form</SubType></Compile>
+    <Compile Update="UI\CodegenInstructionsForm.Designer.vb"><DependentUpon>CodegenInstructionsForm.vb</DependentUpon></Compile>
     <PackageReference Include="System.IO.Hashing" Version="8.0.0" />
     <PackageReference Include="Microsoft.Playwright" Version="1.66.0" />
     <PackageReference Include="SkiaSharp" Version="3.119.2" />

@@ -1,0 +1,390 @@
+﻿#Region " Option Statements "
+
+Option Strict On
+Option Explicit On
+Option Infer Off
+
+#End Region
+
+#Region " Imports "
+
+Imports System
+Imports System.Collections.Generic
+Imports System.Linq
+Imports System.IO
+Imports System.Security.Cryptography
+Imports System.IO.Hashing
+Imports System.Threading
+
+#End Region
+
+#Region " HistoryStore "
+
+''' <summary>Owns one provider's image history, discovery, content fingerprints and atomic persistence operations.</summary>
+Friend Class HistoryStore
+    ''' <summary>Gets the in-memory collection of persisted image jobs.</summary>
+    Public ReadOnly Property Jobs As List(Of ImageJob)
+        Get
+            Return Me._jobs
+        End Get
+    End Property
+
+    ''' <summary>The committed in-memory collection of image history records.</summary>
+    Private _jobs As List(Of ImageJob)
+
+    ''' <summary>The JSON file containing this history store's persistent records.</summary>
+    Private ReadOnly _filePath As String
+
+    ''' <summary>Initializes a new instance of the <see cref="HistoryStore"/> class.</summary>
+    ''' <param name="provider">The selected chatbot provider.</param>
+    ''' <remarks>Loads and normalizes the persisted history for the selected provider.</remarks>
+    Public Sub New(Optional provider As ChatProvider = ChatProvider.Gemini)
+        Me.New(AppPaths.HistoryFor(provider), provider)
+    End Sub
+
+    ''' <summary>Initializes a new instance of the <see cref="HistoryStore"/> class.</summary>
+    ''' <param name="filePath">The JSON file containing the provider's persistent image history.</param>
+    ''' <param name="provider">The chatbot provider whose settings, history or logo are required.</param>
+    ''' <remarks>Loads history records from the selected provider's history file, applying compatibility conversions during initialization.</remarks>
+    Friend Sub New(filePath As String, provider As ChatProvider)
+        Me._filePath = filePath
+        Me._jobs = JsonStore.Read(Me._filePath, New List(Of ImageJob)())
+        Dim changed As Boolean = False
+        For Each job As ImageJob In Me.Jobs
+            If job.Status = JobStatus.Rejected OrElse job.Status = JobStatus.QuotaExceeded OrElse job.Status = JobStatus.NeedsReview Then
+                Dim cleaned As String = ResponseClassifier.CleanResponseText(job.Detail)
+                Const unknownPrefix As String = "Unrecognized final response: "
+                If cleaned.StartsWith(unknownPrefix, StringComparison.Ordinal) Then
+                    cleaned = unknownPrefix & ResponseClassifier.CleanResponseText(cleaned.Substring(unknownPrefix.Length))
+                End If
+                If Not String.Equals(job.Detail, cleaned, StringComparison.Ordinal) Then
+                    job.Detail = cleaned
+                    changed = True
+                End If
+            End If
+            If job.Status = JobStatus.Sending OrElse job.Status = JobStatus.Submitted OrElse job.Status = JobStatus.NeedsReview Then
+                job.Status = JobStatus.Failed
+                Const previousPrefix As String = "Full-size download button not found and no recognized refusal. Review the conversation. Response: "
+                If job.Detail.StartsWith(previousPrefix, StringComparison.Ordinal) Then
+                    Dim responseText As String = ResponseClassifier.CleanResponseText(job.Detail.Substring(previousPrefix.Length))
+                    If ResponseClassifier.IsQuota(responseText) Then
+                        job.Status = JobStatus.QuotaExceeded
+                        job.Detail = responseText
+                    ElseIf ResponseClassifier.IsTemporaryError(responseText) Then
+                        job.Detail = responseText
+                    ElseIf ResponseClassifier.IsRefusal(responseText) Then
+                        job.Status = JobStatus.Rejected
+                        job.Detail = responseText
+                    End If
+                ElseIf String.IsNullOrWhiteSpace(job.Detail) Then
+                    job.Detail = "Previous processing did not finish."
+                End If
+                job.Updated = DateTimeOffset.Now
+                changed = True
+            End If
+            If provider = ChatProvider.ChatGPT AndAlso job.Status = JobStatus.Failed AndAlso Not String.IsNullOrEmpty(job.Detail) Then
+                Const unverifiedTurnPrefix As String = "Completed ChatGPT turn without a generated image; the user turn could not be verified. Queue stopped. Response: "
+                If job.Detail.StartsWith(unverifiedTurnPrefix, StringComparison.Ordinal) Then
+                    Dim responseText As String = ResponseClassifier.CleanChatGPTResponseBody(job.Detail.Substring(unverifiedTurnPrefix.Length))
+                    If Not String.IsNullOrWhiteSpace(responseText) AndAlso Not ResponseClassifier.IsQuota(responseText) Then
+                        If ResponseClassifier.IsTemporaryError(responseText) Then
+                            job.Detail = responseText
+                            changed = True
+                        ElseIf ResponseClassifier.IsRefusal(responseText) Then
+                            job.Status = JobStatus.Rejected
+                            job.Detail = responseText
+                            changed = True
+                        End If
+                    End If
+                End If
+            End If
+            If job.Status = JobStatus.Failed AndAlso Not String.IsNullOrEmpty(job.Detail) Then
+                For Each prefix As String In New String() {
+                    "Full-size download button not found and no recognized refusal or temporary error. Response: ",
+                    "Full-size download button not found and no recognized refusal. Review the conversation. Response: "}
+                    If Not job.Detail.StartsWith(prefix, StringComparison.Ordinal) Then Continue For
+                    Dim responseText As String = ResponseClassifier.CleanResponseText(job.Detail.Substring(prefix.Length))
+                    If ResponseClassifier.IsTemporaryError(responseText) Then
+                        job.Detail = responseText
+                        changed = True
+                    ElseIf ResponseClassifier.IsContentUnavailable(responseText) AndAlso Not ResponseClassifier.IsQuota(responseText) Then
+                        job.Status = JobStatus.Rejected
+                        job.Detail = responseText
+                        changed = True
+                    End If
+                    Exit For
+                Next
+            End If
+            If job.Status = JobStatus.Completed AndAlso String.IsNullOrWhiteSpace(job.DownloadPath) AndAlso job.Detail.StartsWith("Generated image detected:", StringComparison.Ordinal) Then
+                job.Status = JobStatus.Generated
+                job.Detail = "Image generated; not downloaded automatically."
+                changed = True
+            End If
+        Next
+        If changed Then Me.Save()
+    End Sub
+
+    ''' <summary>Persists the current history to disk.</summary>
+    Public Sub Save()
+        JsonStore.Write(Me._filePath, Me.Jobs)
+    End Sub
+
+    ''' <summary>Updates a job state, details and timestamp and persists the history.</summary>
+    ''' <param name="job">The image job to update.</param>
+    ''' <param name="state">The new processing state.</param>
+    ''' <param name="detail">The associated diagnostic text.</param>
+    Public Sub Update(job As ImageJob, state As JobStatus, detail As String)
+        job.Status = state
+        job.Detail = detail
+        job.Updated = DateTimeOffset.Now
+        Me.Save()
+    End Sub
+
+    ' Batch changes are staged on independent records, persisted once, then published.
+    ' The UI can keep displaying the previous snapshot while the worker writes JSON.
+    ''' <summary>Stages state changes for the selected history records, persists the new snapshot once and publishes it only after saving succeeds.</summary>
+    ''' <param name="selected">The history records selected for the batch update.</param>
+    ''' <param name="state">The processing state to assign to the selected history records.</param>
+    ''' <param name="detail">The diagnostic detail to store with the new history state.</param>
+    ''' <param name="clearAlternative">True to clear the alternative-generation flag when the selected records are returned to Pending.</param>
+    ''' <returns>A mapping from the previous records to their committed replacement records.</returns>
+    Friend Function UpdateMany(selected As IEnumerable(Of ImageJob), state As JobStatus, detail As String, Optional clearAlternative As Boolean = True) As Dictionary(Of ImageJob, ImageJob)
+        Dim wanted As New HashSet(Of ImageJob)(selected)
+        Dim replacements As New Dictionary(Of ImageJob, ImageJob)()
+        Dim staged As New List(Of ImageJob)(Me._jobs.Count)
+        Dim now As DateTimeOffset = DateTimeOffset.Now
+        For Each job As ImageJob In Me._jobs
+            Dim current As ImageJob = job
+            If wanted.Contains(job) Then
+                current = job.Copy()
+                current.Status = state
+                current.Detail = detail
+                current.Updated = now
+                If state = JobStatus.Pending AndAlso clearAlternative Then current.SafeAlternativeGenerated = False
+                replacements.Add(job, current)
+            End If
+            staged.Add(current)
+        Next
+        If replacements.Count > 0 Then
+            JsonStore.Write(Me._filePath, staged)
+            Me._jobs = staged
+        End If
+        Return replacements
+    End Function
+
+    ' Keep a separate backup before replacing only this provider's history.
+    ''' <summary>Creates a backup of the existing provider history before replacing it with an empty committed history.</summary>
+    ''' <returns>The path of the history backup, or Nothing if the history file did not exist.</returns>
+    Friend Function Reset() As String
+        Dim backup As String = Nothing
+        If File.Exists(Me._filePath) Then
+            Dim folder As String = Path.Combine(Path.GetDirectoryName(Me._filePath), "backups")
+            Directory.CreateDirectory(folder)
+            backup = Path.Combine(folder, $"history-{Date.UtcNow:yyyyMMdd-HHmmssfff}-{Guid.NewGuid():N}.json")
+            File.Copy(Me._filePath, backup, False)
+        End If
+        Dim empty As New List(Of ImageJob)()
+        JsonStore.Write(Me._filePath, empty)
+        Me._jobs = empty
+        Return backup
+    End Function
+
+    ''' <summary>Computes the XXH3-128 content fingerprint of a file.</summary>
+    ''' <param name="filePath">The path of the file.</param>
+    ''' <param name="token">Cancellation token checked during reading.</param>
+    ''' <returns>The XXH3-128 fingerprint prefixed with xxh128:.</returns>
+    Public Shared Function Hash(filePath As String, Optional token As CancellationToken = Nothing) As String
+        Using stream As New FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan)
+            Return Hash(stream, token)
+        End Using
+    End Function
+
+    ''' <summary>Computes the XXH3-128 content fingerprint of a stream.</summary>
+    ''' <param name="stream">The stream containing the data to hash.</param>
+    ''' <param name="token">Cancellation token checked during reading.</param>
+    ''' <returns>The XXH3-128 fingerprint prefixed with xxh128:.</returns>
+    Public Shared Function Hash(stream As Stream, Optional token As CancellationToken = Nothing) As String
+        Dim unused As String = Nothing
+        Return HashContent(stream, False, unused, token)
+    End Function
+
+    ''' <summary>Identifies an unversioned SHA-256 digest that requires legacy history matching.</summary>
+    ''' <param name="value">The stored content fingerprint to classify.</param>
+    ''' <returns>True if the value is a legacy SHA-256 fingerprint; otherwise, False.</returns>
+    Private Shared Function IsLegacyHash(value As String) As Boolean
+        Return value IsNot Nothing AndAlso value.Length = 64 AndAlso value.All(Function(c As Char) Uri.IsHexDigit(c))
+    End Function
+
+    ''' <summary>Streams the input through XXH3-128, optionally calculating a legacy SHA-256 digest during the same read.</summary>
+    ''' <param name="stream">The readable stream positioned at the content to hash.</param>
+    ''' <param name="includeLegacy">True to calculate the legacy SHA-256 digest in addition to the current fingerprint.</param>
+    ''' <param name="legacyDigest">Receives the legacy SHA-256 digest when requested; otherwise, Nothing.</param>
+    ''' <param name="token">The cancellation token used to observe a request to stop the operation.</param>
+    ''' <returns>The version-prefixed XXH3-128 content fingerprint.</returns>
+    '''
+    ''' <exception cref="OperationCanceledException">Cancellation has been requested.</exception>
+    Private Shared Function HashContent(stream As Stream, includeLegacy As Boolean, ByRef legacyDigest As String, token As CancellationToken) As String
+        Dim algorithm As New XxHash128()
+        Using legacy As IncrementalHash = If(includeLegacy, IncrementalHash.CreateHash(HashAlgorithmName.SHA256), Nothing)
+            Dim buffer(65535) As Byte
+            Do
+                token.ThrowIfCancellationRequested()
+                Dim count As Integer = stream.Read(buffer, 0, buffer.Length)
+                If count = 0 Then Exit Do
+                If legacy IsNot Nothing Then legacy.AppendData(buffer, 0, count)
+                If count = buffer.Length Then
+                    algorithm.Append(buffer)
+                Else
+                    Dim tail(count - 1) As Byte
+                    Global.System.Buffer.BlockCopy(buffer, 0, tail, 0, count)
+                    algorithm.Append(tail)
+                End If
+            Loop
+            token.ThrowIfCancellationRequested()
+            legacyDigest = If(legacy Is Nothing, Nothing, Convert.ToHexString(legacy.GetHashAndReset()))
+            Return "xxh128:" & Convert.ToHexString(algorithm.GetCurrentHash())
+        End Using
+    End Function
+
+    ''' <summary>Indexes a validated nonempty path for a record whose legacy fingerprint may need migration.</summary>
+    ''' <param name="index">The dictionary mapping candidate file paths to records with legacy fingerprints.</param>
+    ''' <param name="filePath">The nonempty original or archived path to index for legacy fingerprint matching.</param>
+    ''' <param name="job">The history record associated with the source image.</param>
+    '''
+    ''' <exception cref="ArgumentException">The candidate file path is empty or consists only of whitespace.</exception>
+    ''' <exception cref="ArgumentNullException">The candidate file path is Nothing.</exception>
+    Private Shared Sub AddLegacyCandidate(index As Dictionary(Of String, List(Of ImageJob)), filePath As String, job As ImageJob)
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath)
+        Dim candidates As List(Of ImageJob) = Nothing
+        If Not index.TryGetValue(filePath, candidates) Then
+            candidates = New List(Of ImageJob)()
+            index.Add(filePath, candidates)
+        End If
+        If Not candidates.Contains(job) Then candidates.Add(job)
+    End Sub
+
+    ''' <summary>Adds a history record and its archived path to the discovery indexes.</summary>
+    ''' <param name="job">The history record associated with the source image.</param>
+    ''' <param name="map">The history index keyed by original path and content fingerprint.</param>
+    ''' <param name="archived">The set of archived path and fingerprint keys used to exclude moved originals from discovery.</param>
+    Private Shared Sub IndexJob(job As ImageJob, map As Dictionary(Of String, ImageJob), archived As HashSet(Of String))
+        map(job.FilePath & "|" & job.ContentHash) = job
+        If Not String.IsNullOrWhiteSpace(job.MovedPath) Then archived.Add(job.MovedPath & "|" & job.ContentHash)
+    End Sub
+
+    ''' <summary>Scans and hashes images, committing history only after successful discovery.</summary>
+    ''' <param name="settings">The settings for the selected provider.</param>
+    ''' <param name="report">The callback that receives diagnostic messages.</param>
+    ''' <param name="token">The cancellation token for the operation.</param>
+    ''' <returns>The discovered image jobs for the current source collection.</returns>
+    '''
+    ''' <exception cref="OperationCanceledException">Cancellation has been requested.</exception>
+    Public Function Discover(settings As AppSettings, report As Action(Of String), token As CancellationToken) As List(Of ImageJob)
+        Dim extensions As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".avif", ".heic", ".heif"}
+        Dim options As New EnumerationOptions With {.RecurseSubdirectories = False, .IgnoreInaccessible = False, .AttributesToSkip = FileAttributes.ReparsePoint}
+        Dim map As New Dictionary(Of String, ImageJob)(StringComparer.OrdinalIgnoreCase)
+        Dim archived As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Dim legacyIndex As New Dictionary(Of String, List(Of ImageJob))(StringComparer.OrdinalIgnoreCase)
+        Dim staged As New List(Of ImageJob)(Me._jobs.Count)
+        For Each oldJob As ImageJob In Me._jobs
+            token.ThrowIfCancellationRequested()
+            Dim job As ImageJob = oldJob.Copy()
+            staged.Add(job)
+            IndexJob(job, map, archived)
+            If IsLegacyHash(job.ContentHash) Then
+                If Not String.IsNullOrWhiteSpace(job.FilePath) Then AddLegacyCandidate(legacyIndex, job.FilePath, job)
+                If Not String.IsNullOrWhiteSpace(job.MovedPath) Then AddLegacyCandidate(legacyIndex, job.MovedPath, job)
+            End If
+        Next
+        Dim result As New List(Of ImageJob)()
+        Dim archivePrefix As String = ""
+        If Not String.IsNullOrWhiteSpace(settings.ProcessedDirectory) AndAlso Path.IsPathFullyQualified(settings.ProcessedDirectory) Then
+            Try
+                Dim archive As String = Path.GetFullPath(settings.ProcessedDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                Dim source As String = Path.GetFullPath(settings.SourceDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                If archive.StartsWith(source & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) Then archivePrefix = archive & Path.DirectorySeparatorChar
+            Catch ex As ArgumentException When Not settings.MoveOriginals
+                ' An unused folder setting must not prevent scanning.
+            Catch ex As NotSupportedException When Not settings.MoveOriginals
+                ' An unused folder setting must not prevent scanning.
+            End Try
+        End If
+        ' Do not use OrderBy on the enumerator: it buffers the entire tree before
+        ' yielding the first file, preventing timely cancellation during discovery.
+        Dim files As New List(Of String)()
+        Dim folders As New Stack(Of DirectoryInfo)()
+        folders.Push(New DirectoryInfo(settings.SourceDirectory))
+        Dim lastReport As Diagnostics.Stopwatch = Diagnostics.Stopwatch.StartNew()
+        While folders.Count > 0
+            token.ThrowIfCancellationRequested()
+            Dim folder As DirectoryInfo = folders.Pop()
+            For Each entry As FileSystemInfo In folder.EnumerateFileSystemInfos("*", options)
+#If DEBUG Then
+                Thread.CurrentThread.Join(0) ' Pumps pending messages to prevent ContextSwitchDeadlock during long-running file system enumerations.
+#End If
+                token.ThrowIfCancellationRequested()
+                If archivePrefix.Length > 0 AndAlso (entry.FullName & Path.DirectorySeparatorChar).StartsWith(archivePrefix, StringComparison.OrdinalIgnoreCase) Then Continue For
+                If TypeOf entry Is DirectoryInfo Then
+                    If settings.IncludeSubdirectories Then folders.Push(DirectCast(entry, DirectoryInfo))
+                ElseIf extensions.Contains(entry.Extension) Then
+                    files.Add(entry.FullName)
+                End If
+                If lastReport.ElapsedMilliseconds >= 500 Then
+                    report($"Scanning folders: {DisplayFormatting.Number(files.Count)} image(s) found…")
+                    lastReport.Restart()
+                End If
+            Next
+        End While
+        token.ThrowIfCancellationRequested()
+        files.Sort(WindowsNaturalComparer.Instance)
+        Dim processed As Integer = 0
+        lastReport.Restart()
+        For Each filePath As String In files
+            token.ThrowIfCancellationRequested()
+            processed += 1
+            If lastReport.ElapsedMilliseconds >= 500 OrElse processed = files.Count Then
+                report($"Scanning images: {DisplayFormatting.Number(processed)} / {DisplayFormatting.Number(files.Count)}")
+                lastReport.Restart()
+            End If
+            Dim digest As String
+            Dim legacyDigest As String = Nothing
+            Dim candidates As List(Of ImageJob) = Nothing
+            Dim needsLegacy As Boolean = legacyIndex.TryGetValue(filePath, candidates) AndAlso candidates.Exists(Function(item As ImageJob) IsLegacyHash(item.ContentHash))
+            Try
+                Using stream As New FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan)
+                    digest = HashContent(stream, needsLegacy, legacyDigest, token)
+                End Using
+            Catch ex As IOException
+                report($"Skipped unreadable or missing file: {filePath} — {ex.Message}")
+                Continue For
+            Catch ex As UnauthorizedAccessException
+                report($"Skipped inaccessible file: {filePath} — {ex.Message}")
+                Continue For
+            End Try
+            If needsLegacy Then
+                For Each candidate As ImageJob In candidates
+                    If String.Equals(candidate.ContentHash, legacyDigest, StringComparison.OrdinalIgnoreCase) Then
+                        candidate.ContentHash = digest
+                        IndexJob(candidate, map, archived)
+                    End If
+                Next
+            End If
+            Dim key As String = filePath & "|" & digest
+            If archived.Contains(Path.GetFullPath(filePath) & "|" & digest) Then Continue For
+            Dim job As ImageJob = Nothing
+            If Not map.TryGetValue(key, job) Then
+                job = New ImageJob With {.FilePath = filePath, .ContentHash = digest}
+                staged.Add(job)
+                map.Add(key, job)
+            End If
+            result.Add(job)
+        Next
+        token.ThrowIfCancellationRequested()
+        ' Atomic replacement is a commit point: do not cancel halfway through it.
+        JsonStore.Write(Me._filePath, staged)
+        Me._jobs = staged
+        Return result
+    End Function
+End Class
+
+#End Region

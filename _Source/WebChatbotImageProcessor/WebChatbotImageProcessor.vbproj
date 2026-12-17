@@ -1,0 +1,77 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>WebChatbotImageProcessor</AssemblyName>
+    <AssemblyTitle>Web Chatbot Image Processor (WCIP)</AssemblyTitle>
+    <Product>Web Chatbot Image Processor (WCIP)</Product>
+    <RootNamespace>WebChatbotImageProcessor</RootNamespace>
+    <StartupObject>WebChatbotImageProcessor.Program</StartupObject>
+    <MyType>WindowsFormsWithCustomSubMain</MyType>
+    <OptionStrict>On</OptionStrict>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionInfer>Off</OptionInfer>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <UseAppHost>true</UseAppHost>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlaywrightPlatform>win</PlaywrightPlatform>
+    <PlatformTarget>x64</PlatformTarget>
+    <SelfContained>false</SelfContained>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <ApplicationIcon>WCIP.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="WebChatbotImageProcessor.Tests" />
+    <EmbeddedResource Update="MainForm.resx"><DependentUpon>MainForm.vb</DependentUpon></EmbeddedResource>
+    <EmbeddedResource Update="CodegenInstructionsForm.resx"><DependentUpon>CodegenInstructionsForm.vb</DependentUpon></EmbeddedResource>
+    <Compile Update="MainForm.vb"><SubType>Form</SubType></Compile>
+    <Compile Update="MainForm.Designer.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
+    <Compile Update="MainForm.Layout.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
+    <Compile Update="MainForm.HistoryPreview.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
+    <Compile Update="MainForm.ProviderUi.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
+    <Compile Update="MainForm.TabFocus.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
+    <None Remove="Assets\Providers\gemini.png;Assets\Providers\chatgpt.png;Assets\Providers\grok.png;Assets\Providers\metaai.png" />
+    <EmbeddedResource Include="Assets\Providers\gemini.png" LogicalName="WCIP.Providers.Gemini.png" />
+    <EmbeddedResource Include="Assets\Providers\chatgpt.png" LogicalName="WCIP.Providers.ChatGPT.png" />
+    <EmbeddedResource Include="Assets\Providers\grok.png" LogicalName="WCIP.Providers.Grok.png" />
+    <EmbeddedResource Include="Assets\Providers\metaai.png" LogicalName="WCIP.Providers.MetaAI.png" />
+    <Compile Update="CodegenInstructionsForm.vb"><SubType>Form</SubType></Compile>
+    <Compile Update="CodegenInstructionsForm.Designer.vb"><DependentUpon>CodegenInstructionsForm.vb</DependentUpon></Compile>
+    <PackageReference Include="System.IO.Hashing" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.66.0" />
+    <PackageReference Include="SkiaSharp" Version="3.119.2" />
+    <None Update="Prompt.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- WCIP uses an installed Chrome and the Playwright Inspector, not the browser installers or standalone report tools. -->
+  <ItemGroup>
+    <WcipUnusedPlaywrightFile Include="playwright.ps1" />
+    <WcipUnusedPlaywrightFile Include=".playwright\package\README.md" />
+    <WcipUnusedPlaywrightFile Include=".playwright\package\index.d.ts" />
+    <WcipUnusedPlaywrightFile Include=".playwright\package\lib\xdg-open" />
+    <WcipUnusedPlaywrightDirectory Include=".playwright\package\bin" />
+    <WcipUnusedPlaywrightDirectory Include=".playwright\package\types" />
+    <WcipUnusedPlaywrightDirectory Include=".playwright\package\lib\tools\skills" />
+    <WcipUnusedPlaywrightDirectory Include=".playwright\package\lib\vite\dashboard" />
+    <WcipUnusedPlaywrightDirectory Include=".playwright\package\lib\vite\htmlReport" />
+  </ItemGroup>
+  <!-- Separate targets are necessary because Build and Publish can run in the same MSBuild invocation. -->
+  <Target Name="TrimPlaywrightBuildOutput" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true' And '$(TargetDir)' != ''">
+    <PropertyGroup>
+      <_WcipBuildOutput>$([MSBuild]::EnsureTrailingSlash('$(TargetDir)'))</_WcipBuildOutput>
+    </PropertyGroup>
+    <Delete Files="@(WcipUnusedPlaywrightFile->'$(_WcipBuildOutput)%(Identity)')" />
+    <RemoveDir Directories="@(WcipUnusedPlaywrightDirectory->'$(_WcipBuildOutput)%(Identity)')" />
+  </Target>
+  <Target Name="TrimPlaywrightPublishOutput" AfterTargets="Publish" Condition="'$(DesignTimeBuild)' != 'true' And '$(PublishDir)' != ''">
+    <PropertyGroup>
+      <_WcipPublishOutput>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_WcipPublishOutput>
+    </PropertyGroup>
+    <Delete Files="@(WcipUnusedPlaywrightFile->'$(_WcipPublishOutput)%(Identity)')" />
+    <RemoveDir Directories="@(WcipUnusedPlaywrightDirectory->'$(_WcipPublishOutput)%(Identity)')" />
+  </Target>
+</Project>

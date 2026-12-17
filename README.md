@@ -137,15 +137,22 @@ _These demos may show an earlier version of the application._
 
 ## 🚀 Getting Started
 
-1. Navigate to the **[Releases page](https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/releases/latest)**.
-2. Download the latest `.zip` archive or the `.exe` setup installer, depending on your preference.
-3. If you downloaded the `.zip` archive, extract its contents to your preferred directory.
-   <br> 
-   If you downloaded the `.exe` file, run it and follow the installation wizard.
-4. Run the executable file to launch the application.
-5. Select your preferred provider using **Change mode**. If necessary, use **Sign in (normal Chrome)**, sign in, and close that browser before starting automation.
-6. Select the source image folder, configure your prompt and enable automatic downloads if desired. Configure the destination folder before enabling the option to move processed originals.
-7. Click **Start queue**. Review the activity log and persistent history to track the results.
+Download an available Windows x64 release from the **[Releases page](https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/releases/latest)**, select your chatbot, sign in with **Sign in (normal Chrome)**, configure your source/output folders and prompt, and click **Start queue**.
+
+See the [Getting Started guide](Docs/GettingStarted.md) for the complete installation and initial setup instructions.
+
+## 📚 Documentation
+
+| Document | Description |
+| :--- | :--- |
+| [🚀 Getting Started](Docs/GettingStarted.md) | Installation, initial setup, and chatbot sign-in. |
+| [📖 User Guide](Docs/UserGuide.md) | Batch processing, history, image previews, and comparison. |
+| [⚙️ Settings Reference](Docs/Settings.md) | Configuration options, defaults, retries, quotas, and selectors. |
+| [🛠️ Playwright Codegen Guide](Docs/Codegen.md) | Record browser interactions and inspect controls for selector calibration. |
+| [🤖 Supported Providers](Docs/Providers.md) | Provider-specific workflows, features, and limitations. |
+| [🔧 Troubleshooting](Docs/Troubleshooting.md) | Common problems, diagnostic steps, and reporting issues. |
+| [❓ Frequently Asked Questions](Docs/FAQ.md) | Answers to common questions. |
+| [🧩 Source Code Organization](Docs/Architecture.md) | Project structure, provider settings, build, and tests. |
 
 ## 🔄 Change Log
 
@@ -159,6 +166,7 @@ This work relies on the following technologies, libraries or resources:
 
  - [.NET](https://dotnet.microsoft.com/) and Windows Forms.
  - [Microsoft Playwright](https://playwright.dev/dotnet/).
+ - [SkiaSharp](https://github.com/mono/SkiaSharp) for WebP image previews.
  - [System.IO.Hashing](https://www.nuget.org/packages/System.IO.Hashing) and [xxHash](https://github.com/Cyan4973/xxHash).
  - Google Gemini, OpenAI ChatGPT, Grok and Meta logos are used solely to identify the respective services. The marks belong to their respective owners; their inclusion does not imply affiliation or endorsement.
 

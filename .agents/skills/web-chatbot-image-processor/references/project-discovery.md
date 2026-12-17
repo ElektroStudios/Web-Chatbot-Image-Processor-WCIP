@@ -4,12 +4,13 @@
 |---|---|
 | `Source/WebChatbotImageProcessor.sln` | Solution with the application and one regression project. |
 | `Source/WebChatbotImageProcessor/` | VB.NET .NET 8 Windows Forms application, Windows x64. |
-| `MainForm.vb`, `MainForm.Designer.vb`, `MainForm.*.vb` | Queue, UI, layout, provider state, history previews and deferred tab focus. |
-| `Models.vb`, `ProviderCatalog.vb`, `AppSettings.*.vb` | Provider registry, settings and selector migrations, ImageJob, HistoryStore, JSON persistence and fingerprints. |
-| `ChatbotWebClient.vb`, `ChatbotWebClient.*.vb`, `ResponseClassifier.vb`, `ChatGPTChoiceGate.vb` | Browser operations, response classification and verification. |
-| `ActivityLogWriter.vb`, `DownloadFileMover.vb`, `HistoryPreviewPair.vb`, `PreviewRenderer.vb` | Logging, file moves and image previews. |
-| `ChromeLocator.vb`, `AppDataMigration.vb` | Chrome discovery and compatible local-data migration. |
-| `Theming/` | Shared custom dark controls, glyphs and DPI-aware painting. |
+| `UI/` | Forms, layout, provider UI, history previews, display formatting and themed controls. |
+| `Configuration/` | Shared AppSettings and selector conversion. |
+| `Providers/` | Provider catalog, identifiers and provider-specific selectors and browser partial classes; shared direct-image workflow in `Providers/DirectImage/`. |
+| `Browser/` | Shared Playwright client, Chrome discovery and response classification. |
+| `History/` | Image jobs, job status, history store and fingerprints. |
+| `Persistence/` | JSON storage, provider-specific data paths and compatible data migration. |
+| `Files/`, `Diagnostics/` | File moves, natural ordering and activity logging. |
 | `Source/WebChatbotImageProcessor.Tests/` | Unified xUnit v3 regression project referencing the application. |
 | `appveyor.yml` | Windows build, tests, framework-dependent x64 ZIP. |
 | `.github/workflows/build.yml` | Build/test and SonarQube Cloud analysis. |
