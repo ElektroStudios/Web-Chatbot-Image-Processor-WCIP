@@ -101,6 +101,7 @@ Partial Public Class MainForm
         Me.InitializeComponent()
         Me.ConfigureButtonToolTips()
         Me.ConfigureLiveLayout()
+        Me.ConfigureToolbarMinimumWidth()
         Me.ConfigureHistoryPreview()
         Me.SetProviderLogo(Me._provider)
         Me.ConfigureTabFocusMemory()
@@ -129,6 +130,7 @@ Partial Public Class MainForm
         End Try
         Me._web = New ChatbotWebClient(AddressOf Me.Log)
         Me.ApplyProviderSettings()
+        Me.UpdateToolbarMinimumWidth()
         ConfigureTextBoxLimits(Me)
         Me.WireEvents()
         Me.UpdateBrowserActions()

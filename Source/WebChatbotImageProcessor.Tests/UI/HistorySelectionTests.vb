@@ -63,6 +63,33 @@ Public NotInheritable Class HistorySelectionTests
                End Sub)
     End Sub
 
+    ''' <summary>Checks that all display toolbar controls fit on one row at the minimum window width for every provider and toggle caption.</summary>
+    <Fact>
+    Public Sub DisplayToolbarFitsAtMinimumWindowWidth()
+        RunSta(Sub()
+                   Using form As New MainForm()
+                       Xunit.Assert.False(form.displayActions.WrapContents)
+                       For Each definition As ProviderDefinition In ProviderCatalog.All
+                           form._providerButton.Text = "Chatbot: " & definition.DisplayName & " — Change &mode"
+                           For Each hidden As Boolean In New Boolean() {False, True}
+                               form._toggleSetup.Text = If(hidden, "Show setu&p", "Hide setu&p")
+                               form._toggleLog.Text = If(hidden, "Show &log", "Hide &log")
+                               form.Size = New Size(1, form.Height)
+                               form.PerformLayout()
+                               form._rootLayout.PerformLayout()
+                               form.displayActions.PerformLayout()
+                               Xunit.Assert.True(form.Width >= form.MinimumSize.Width)
+                               Dim first As Control = form.displayActions.Controls(0)
+                               For Each child As Control In form.displayActions.Controls
+                                   Xunit.Assert.True(child.Right + child.Margin.Right <= form.displayActions.ClientSize.Width - form.displayActions.Padding.Right, child.Name & " exceeds the toolbar width.")
+                                   Xunit.Assert.True(child.Top < first.Bottom AndAlso child.Bottom > first.Top, child.Name & " is not on the first toolbar row.")
+                               Next
+                           Next
+                       Next
+                   End Using
+               End Sub)
+    End Sub
+
     ''' <summary>Verifies that switching providers detaches a populated history before binding a shorter or empty history, without stale row indices or cross-provider selections.</summary>
     ''' <param name="nextCount">The number of records in the incoming provider's history.</param>
     <Theory>

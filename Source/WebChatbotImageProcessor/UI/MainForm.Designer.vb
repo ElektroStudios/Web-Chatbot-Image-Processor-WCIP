@@ -695,7 +695,7 @@ Partial Public Class MainForm
         Me.displayActions.Dock = DockStyle.Fill
         Me.displayActions.AutoSize = True
         Me.displayActions.AutoSizeMode = AutoSizeMode.GrowAndShrink
-        Me.displayActions.WrapContents = True
+        Me.displayActions.WrapContents = False
         Me.displayActions.Padding = New Padding(0)
         Me.displayActions.FlowDirection = FlowDirection.LeftToRight
         Me.displayActions.Name = "displayActions"
