@@ -78,28 +78,6 @@ I developed WCIP to process large collections of images using web-based AI image
 
 ###### Why spend hours repeating the same image editing workflow manually when WCIP can manage the queue for you?
 
-## 📝 Requirements
-
-- Microsoft Windows 10 or 11 (x64).
-- [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0).
-- [Google Chrome](https://www.google.com/chrome/) and access to at least one supported service: [Google Gemini](https://gemini.google.com/app), [OpenAI ChatGPT](https://chatgpt.com/), [xAI Grok](https://grok.com/) or [Meta AI](https://www.meta.ai/).
-
-## 🚀 Getting Started
-
-> [!IMPORTANT]
-> **Web language compatibility:** WCIP's automation targets English and Spanish chatbot interfaces and response messages. English is recommended for the Chrome profile and the chatbot's own language settings. Other languages may require custom selectors and changes to the response-classification patterns. Windows itself can remain in your preferred language. See [Language setup](Docs/GettingStarted.md#language-setup) for details.
-
-1. Download an available Windows x64 release from the **[Releases page](https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/releases/latest)**, extract it and run `WebChatbotImageProcessor.exe`.
-2. In **Processing**, choose your chatbot using **Change mode**. Use **Sign in (normal Chrome)** to sign in and configure the browser and service language if needed. Close that Chrome session when finished.
-3. Set the **Source folder**, **Output folder** and **Prompt template**. Enable **Automatically download generated AI images** to save results.
-4. Click **Start queue**. Start with a few images and monitor the **Activity Log**; WCIP scans the source folder automatically.
-5. Open **History** to review results and compare original and generated images.
-
-> [!TIP]
-> Leave **Move source images after successful download** disabled for your first batch. Enable it later if you want WCIP to archive successfully processed originals.
-
-See the [Getting Started guide](Docs/GettingStarted.md) for detailed setup instructions or the [User Guide](Docs/UserGuide.md) for everyday use.
-
 ## 🖼️ Screenshots
 
 _These screenshots may show an earlier version of the application._
@@ -135,6 +113,28 @@ _These demos may show an earlier version of the application._
 - Provider interfaces and behavior differ and may change independently. Grok and Meta AI support automated processing, but their newer integrations may require additional selector calibration and live browser validation.
 - If message identity, attachment readiness or download controls cannot be verified, processing may stop rather than select an unrelated response. Use the built-in Codegen button or Chrome DevTools to inspect changed controls.
 - Image availability, generation quality and output resolution depend on the selected service.
+
+## 📝 Requirements
+
+- Microsoft Windows 10 or 11 (x64).
+- [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0).
+- [Google Chrome](https://www.google.com/chrome/) and access to at least one supported service: [Google Gemini](https://gemini.google.com/app), [OpenAI ChatGPT](https://chatgpt.com/), [xAI Grok](https://grok.com/) or [Meta AI](https://www.meta.ai/).
+
+## 🚀 Getting Started
+
+> [!IMPORTANT]
+> **Web language compatibility:** WCIP's automation targets English and Spanish chatbot interfaces and response messages. English is recommended for the Chrome profile and the chatbot's own language settings. Other languages may require custom selectors and changes to the response-classification patterns. Windows itself can remain in your preferred language. See [Language setup](Docs/GettingStarted.md#language-setup) for details.
+
+1. Download an available Windows x64 release from the **[Releases page](https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/releases/latest)**, extract it and run `WebChatbotImageProcessor.exe`.
+2. In **Processing**, choose your chatbot using **Change mode**. Use **Sign in (normal Chrome)** to sign in and configure the browser and service language if needed. Close that Chrome session when finished.
+3. Set the **Source folder**, **Output folder** and **Prompt template**. Enable **Automatically download generated AI images** to save results.
+4. Click **Start queue**. Start with a few images and monitor the **Activity Log**; WCIP scans the source folder automatically.
+5. Open **History** to review results and compare original and generated images.
+
+> [!TIP]
+> Leave **Move source images after successful download** disabled for your first batch. Enable it later if you want WCIP to archive successfully processed originals.
+
+See the [Getting Started guide](Docs/GettingStarted.md) for detailed setup instructions or the [User Guide](Docs/UserGuide.md) for everyday use.
 
 ## 📚 Documentation
 
