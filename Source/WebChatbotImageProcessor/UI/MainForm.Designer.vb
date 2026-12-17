@@ -693,8 +693,7 @@ Partial Public Class MainForm
         Me.browserActions.Margin = New Padding(0, 0, 0, 5)
         Me.displayActions = New DarkFlow()
         Me.displayActions.Dock = DockStyle.Fill
-        Me.displayActions.AutoSize = True
-        Me.displayActions.AutoSizeMode = AutoSizeMode.GrowAndShrink
+        Me.displayActions.AutoSize = False
         Me.displayActions.WrapContents = False
         Me.displayActions.Padding = New Padding(0)
         Me.displayActions.FlowDirection = FlowDirection.LeftToRight

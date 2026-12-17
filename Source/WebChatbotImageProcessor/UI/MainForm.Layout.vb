@@ -39,42 +39,68 @@ Partial Public Class MainForm
         help.SetToolTip(Me._logSplitter, "Drag to resize the activity log, or use Up/Down.")
     End Sub
 
-    ''' <summary>Connects toolbar sizing to caption changes and recalculates the minimum form width.</summary>
+    ''' <summary>Connects toolbar sizing to caption, font, handle and DPI changes.</summary>
     Private Sub ConfigureToolbarMinimumWidth()
         AddHandler Me._providerButton.TextChanged, Sub() Me.UpdateToolbarMinimumWidth()
         AddHandler Me._toggleSetup.TextChanged, Sub() Me.UpdateToolbarMinimumWidth()
         AddHandler Me._toggleLog.TextChanged, Sub() Me.UpdateToolbarMinimumWidth()
+        AddHandler Me.HandleCreated, Sub() Me.UpdateToolbarMinimumWidth()
+        AddHandler Me.FontChanged, Sub() Me.UpdateToolbarMinimumWidth()
         AddHandler Me.DpiChanged, Sub() Me.BeginInvoke(New MethodInvoker(AddressOf Me.UpdateToolbarMinimumWidth))
         Me.UpdateToolbarMinimumWidth()
     End Sub
 
-    ''' <summary>Measures the complete width of a single-row toolbar, including nested groups, margins and padding.</summary>
+    ''' <summary>Measures an unwrapped toolbar using both preferred and actual child dimensions, including nested groups, margins and padding.</summary>
     ''' <param name="panel">The flow layout panel whose children must fit horizontally.</param>
-    ''' <returns>The unconstrained row width in device pixels.</returns>
-    Private Shared Function MeasureToolbarWidth(panel As FlowLayoutPanel) As Integer
+    ''' <returns>The unconstrained row dimensions in device pixels.</returns>
+    Private Shared Function MeasureToolbarSize(panel As FlowLayoutPanel) As Size
         Dim width As Integer = panel.Padding.Horizontal
+        Dim height As Integer = 0
         For Each child As Control In panel.Controls
             Dim group As FlowLayoutPanel = TryCast(child, FlowLayoutPanel)
-            Dim preferred As Integer
+            Dim preferred As Size
             If group IsNot Nothing AndAlso Not group.WrapContents Then
-                preferred = MeasureToolbarWidth(group)
+                preferred = MeasureToolbarSize(group)
             ElseIf child.AutoSize Then
-                preferred = child.GetPreferredSize(Size.Empty).Width
+                preferred = child.GetPreferredSize(Size.Empty)
             Else
-                preferred = child.Width
+                preferred = child.Size
             End If
-            width += Math.Max(preferred, child.MinimumSize.Width) + child.Margin.Horizontal
+            width += Math.Max(Math.Max(preferred.Width, child.Width), child.MinimumSize.Width) + child.Margin.Horizontal
+            height = Math.Max(height, Math.Max(Math.Max(preferred.Height, child.Height), child.MinimumSize.Height) + child.Margin.Vertical)
         Next
-        Return width
+        Return New Size(width, height + panel.Padding.Vertical)
     End Function
 
-    ''' <summary>Prevents resizing below the width required by the display toolbar at its current font and DPI.</summary>
+    ''' <summary>Prevents toolbar wrapping and allows horizontal scrolling only when the screen cannot accommodate the required minimum window width.</summary>
     Private Sub UpdateToolbarMinimumWidth()
         If Me._closing OrElse Me.IsDisposed OrElse Me.Disposing Then Return
-        Dim clientWidth As Integer = MeasureToolbarWidth(Me.displayActions) + Me.displayActions.Margin.Horizontal + Me._rootLayout.Padding.Horizontal
-        Dim minimumWidth As Integer = Math.Max(DarkTheme.Scale(Me, 1050), Me.SizeFromClientSize(New Size(clientWidth, Me.ClientSize.Height)).Width)
-        Dim minimum As New Size(minimumWidth, Me.MinimumSize.Height)
-        If Me.MinimumSize <> minimum Then Me.MinimumSize = minimum
+        Dim row As Size = MeasureToolbarSize(Me.displayActions)
+        ' Reserve a small DPI-scaled margin for layout rounding and scrollbar padding.
+        Dim rowWidth As Integer = row.Width + DarkTheme.Scale(Me, 12)
+        Dim clientWidth As Integer = rowWidth + Me.displayActions.Margin.Horizontal + Me._rootLayout.Padding.Horizontal
+        Dim frameWidth As Integer = Math.Max(Me.Width - Me.ClientSize.Width, Me.SizeFromClientSize(New Size(clientWidth, Me.ClientSize.Height)).Width - clientWidth)
+        Dim requiredWidth As Integer = clientWidth + Math.Max(0, frameWidth)
+        Dim minimum As New Size(Math.Max(DarkTheme.Scale(Me, 1050), requiredWidth), Me.MinimumSize.Height)
+
+        Me._rootLayout.SuspendLayout()
+        Me.displayActions.SuspendLayout()
+        Try
+            If Me.MinimumSize <> minimum Then Me.MinimumSize = minimum
+
+            ' WinForms constrains MinimumSize to the screen working area. A narrow
+            ' desktop must still make every control accessible without a second row.
+            Dim scrollRequired As Boolean = Me.MinimumSize.Width < requiredWidth
+            Me.displayActions.AutoScrollMinSize = If(scrollRequired, New Size(rowWidth, 0), Size.Empty)
+            Me.displayActions.AutoScroll = scrollRequired
+            Dim scrollbarHeight As Integer = If(scrollRequired, Math.Max(SystemInformation.HorizontalScrollBarHeight, DarkTheme.Scale(Me, 20)), 0)
+            Dim toolbarHeight As Integer = row.Height + scrollbarHeight
+            Me.displayActions.MinimumSize = New Size(0, toolbarHeight)
+            Me.displayActions.Height = toolbarHeight
+        Finally
+            Me.displayActions.ResumeLayout(True)
+            Me._rootLayout.ResumeLayout(True)
+        End Try
     End Sub
 
     ''' <summary>Reads the current extent of the panel controlled by a splitter.</summary>

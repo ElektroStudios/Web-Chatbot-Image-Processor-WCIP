@@ -63,11 +63,14 @@ Public NotInheritable Class HistorySelectionTests
                End Sub)
     End Sub
 
-    ''' <summary>Checks that all display toolbar controls fit on one row at the minimum window width for every provider and toggle caption.</summary>
+    ''' <summary>Checks that the toolbar remains on one row at the minimum width and supports horizontal access when the screen constrains that width.</summary>
     <Fact>
     Public Sub DisplayToolbarFitsAtMinimumWindowWidth()
         RunSta(Sub()
                    Using form As New MainForm()
+                       ' Create native handles without showing the form or running its startup workflow.
+                       Xunit.Assert.NotEqual(IntPtr.Zero, form.Handle)
+                       Xunit.Assert.NotEqual(IntPtr.Zero, form.displayActions.Handle)
                        Xunit.Assert.False(form.displayActions.WrapContents)
                        For Each definition As ProviderDefinition In ProviderCatalog.All
                            form._providerButton.Text = "Chatbot: " & definition.DisplayName & " — Change &mode"
@@ -78,11 +81,23 @@ Public NotInheritable Class HistorySelectionTests
                                form.PerformLayout()
                                form._rootLayout.PerformLayout()
                                form.displayActions.PerformLayout()
+                               form.displayActions.AutoScrollPosition = Point.Empty
                                Xunit.Assert.True(form.Width >= form.MinimumSize.Width)
                                Dim first As Control = form.displayActions.Controls(0)
+                               Dim clientRight As Integer = form.displayActions.ClientSize.Width - form.displayActions.Padding.Right
+                               Dim displayRight As Integer = form.displayActions.DisplayRectangle.Right
+                               Dim workWidth As Integer = Screen.FromControl(form).WorkingArea.Width
                                For Each child As Control In form.displayActions.Controls
-                                   Xunit.Assert.True(child.Right + child.Margin.Right <= form.displayActions.ClientSize.Width - form.displayActions.Padding.Right, child.Name & " exceeds the toolbar width.")
+                                   Dim requiredRight As Integer = child.Right + child.Margin.Right
+                                   Dim details As String = $"{child.Name}: right={requiredRight}; client={clientRight}; display={displayRight}; form={form.Width}; minimum={form.MinimumSize.Width}; screen={workWidth}."
+                                   If requiredRight > clientRight Then
+                                       ' WinForms cannot enforce a minimum larger than the monitor's working area.
+                                       Xunit.Assert.True(form.MinimumSize.Width >= workWidth, "Toolbar exceeds the client width despite available screen space. " & details)
+                                       Xunit.Assert.True(form.displayActions.AutoScroll AndAlso form.displayActions.HorizontalScroll.Visible, "Toolbar overflow is not horizontally scrollable. " & details)
+                                   End If
+                                   Xunit.Assert.True(requiredRight <= displayRight, "Toolbar control exceeds the scrollable layout width. " & details)
                                    Xunit.Assert.True(child.Top < first.Bottom AndAlso child.Bottom > first.Top, child.Name & " is not on the first toolbar row.")
+                                   Xunit.Assert.True(child.Bottom + child.Margin.Bottom <= form.displayActions.ClientSize.Height - form.displayActions.Padding.Bottom, child.Name & " exceeds the toolbar height.")
                                Next
                            Next
                        Next
