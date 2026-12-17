@@ -3,6 +3,7 @@ Imports System.Drawing.Drawing2D
 Imports System.Drawing.Imaging
 Imports System.IO
 Imports System.Threading
+Imports SkiaSharp
 
 ''' <summary>Contains an independently owned fitted preview bitmap and the dimensions of its original image.</summary>
 Friend NotInheritable Class PreviewFrame
@@ -59,24 +60,69 @@ Friend NotInheritable Class PreviewRenderer
             Return Nothing
         End Try
         Using stream
+            If IsWebP(stream) Then
+                Return LoadWebP(stream, bounds, token)
+            End If
             Using source As Image = Image.FromStream(stream, False, False)
-                Dim size As Size = Fit(source.Size, bounds)
-                token.ThrowIfCancellationRequested()
-                Dim output As New Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb)
-                Try
-                    Using canvas As Graphics = Graphics.FromImage(output)
-                        canvas.CompositingMode = CompositingMode.SourceCopy
-                        canvas.InterpolationMode = InterpolationMode.HighQualityBilinear
-                        canvas.PixelOffsetMode = PixelOffsetMode.HighQuality
-                        canvas.DrawImage(source, New Rectangle(Point.Empty, size))
-                    End Using
-                    token.ThrowIfCancellationRequested()
-                    Return New PreviewFrame With {.Bitmap = output, .OriginalSize = source.Size}
-                Catch
-                    output.Dispose()
-                    Throw
-                End Try
+                Return Render(source, bounds, token)
             End Using
         End Using
+    End Function
+
+    ''' <summary>Recognizes WebP by its RIFF signature rather than its file extension.</summary>
+    Private Shared Function IsWebP(stream As FileStream) As Boolean
+        If stream.Length < 12 Then Return False
+        Dim header(11) As Byte
+        stream.ReadExactly(header)
+        stream.Position = 0
+        Return System.Text.Encoding.ASCII.GetString(header, 0, 4) = "RIFF" AndAlso
+               System.Text.Encoding.ASCII.GetString(header, 8, 4) = "WEBP"
+    End Function
+
+    ''' <summary>Decodes WebP independently of installed Windows image codecs and preserves the original file.</summary>
+    Private Shared Function LoadWebP(stream As Stream, bounds As Size, token As CancellationToken) As PreviewFrame
+        token.ThrowIfCancellationRequested()
+        Using decoded As SKBitmap = SKBitmap.Decode(stream)
+            If decoded Is Nothing Then Throw New IOException("Invalid or unsupported WebP image.")
+            Dim originalSize As New Size(decoded.Width, decoded.Height)
+            Dim fittedSize As Size = Fit(originalSize, bounds)
+            token.ThrowIfCancellationRequested()
+            ' Bridge the fitted pixels to GDI+ in memory; no downloaded file is converted on disk.
+            Using fitted As New SKBitmap(fittedSize.Width, fittedSize.Height, SKColorType.Bgra8888, SKAlphaType.Premul)
+                Using canvas As New SKCanvas(fitted)
+                    canvas.Clear(SKColors.Transparent)
+                    Using image As SKImage = SKImage.FromBitmap(decoded)
+                        canvas.DrawImage(image, New SKRect(0, 0, fittedSize.Width, fittedSize.Height), New SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None))
+                    End Using
+                    canvas.Flush()
+                End Using
+                token.ThrowIfCancellationRequested()
+                Using view As New Bitmap(fitted.Width, fitted.Height, fitted.RowBytes, PixelFormat.Format32bppPArgb, fitted.GetPixels())
+                    Dim frame As PreviewFrame = Render(view, bounds, token)
+                    frame.OriginalSize = originalSize
+                    Return frame
+                End Using
+            End Using
+        End Using
+    End Function
+
+    ''' <summary>Renders an independently owned GDI+ bitmap without retaining the source image.</summary>
+    Private Shared Function Render(source As Image, bounds As Size, token As CancellationToken) As PreviewFrame
+        Dim size As Size = Fit(source.Size, bounds)
+        token.ThrowIfCancellationRequested()
+        Dim output As New Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb)
+        Try
+            Using canvas As Graphics = Graphics.FromImage(output)
+                canvas.CompositingMode = CompositingMode.SourceCopy
+                canvas.InterpolationMode = InterpolationMode.HighQualityBilinear
+                canvas.PixelOffsetMode = PixelOffsetMode.HighQuality
+                canvas.DrawImage(source, New Rectangle(Point.Empty, size))
+            End Using
+            token.ThrowIfCancellationRequested()
+            Return New PreviewFrame With {.Bitmap = output, .OriginalSize = source.Size}
+        Catch
+            output.Dispose()
+            Throw
+        End Try
     End Function
 End Class

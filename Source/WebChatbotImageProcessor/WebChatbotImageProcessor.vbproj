@@ -44,6 +44,7 @@
     <Compile Update="CodegenInstructionsForm.Designer.vb"><DependentUpon>CodegenInstructionsForm.vb</DependentUpon></Compile>
     <PackageReference Include="System.IO.Hashing" Version="8.0.0" />
     <PackageReference Include="Microsoft.Playwright" Version="1.66.0" />
+    <PackageReference Include="SkiaSharp" Version="3.119.2" />
     <None Update="Prompt.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- WCIP uses an installed Chrome and the Playwright Inspector, not the browser installers or standalone report tools. -->
