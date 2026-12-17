@@ -87,6 +87,10 @@ Partial Public Class MainForm
     ''' <param name="e">The event data.</param>
     Private Sub BeginProviderSwitch(sender As Object, e As EventArgs)
         If Me._active OrElse Me._closing OrElse Me._web Is Nothing OrElse Me._web.HasManualChrome Then Return
+        If Me._providerMenu IsNot Nothing AndAlso Me._providerMenu.Visible Then
+            Me._providerMenu.Close(ToolStripDropDownCloseReason.CloseCalled)
+            Return
+        End If
         If Me._providerMenu Is Nothing Then
             Me._providerMenu = New DarkContextMenu(Me.components) With {.Font = Me._providerButton.Font}
             For Each definition As ProviderDefinition In ProviderCatalog.All
@@ -101,7 +105,7 @@ Partial Public Class MainForm
             Dim item As ToolStripMenuItem = DirectCast(entry, ToolStripMenuItem)
             item.Checked = DirectCast(item.Tag, ChatProvider) = Me._provider
         Next
-        Me._providerMenu.Show(Me._providerButton, New Point(0, Me._providerButton.Height))
+        Me._providerMenu.ShowFrom(Me._providerButton)
     End Sub
 
     ''' <summary>Starts a switch to the chosen provider without overlapping existing operations.</summary>

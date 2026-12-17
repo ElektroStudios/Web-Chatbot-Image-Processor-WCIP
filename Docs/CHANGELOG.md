@@ -1,6 +1,21 @@
 ﻿# Web Chatbot Image Processor (WCIP) Change Log 📋
 
-## v1.0.1 *(current)* 🆕
+## v1.0.2 *(current)* 🆕
+#### 🚀 New Features:
+- Added **sequential prompting**: run multiple prompts on each original in the same conversation, optionally reattach the original for each step, and configure each step's follow-up independently.
+- Switch between single-prompt and sequential modes without losing saved prompts. Give prompts optional titles, reorder them, and choose whether to download intermediate images or only the final result.
+- Browse and compare individual saved prompt results in History.
+- Resize the image preview and prompt editor independently using the new Processing splitter.
+#### 🛠️ Fixes:
+- Requeue previously archived originals without manually moving them back; they retain their natural filename order.
+- Fixed generated-image selection in History so a newly saved result is available for viewing, comparison and opening even when older prompt records contain no download.
+- Restored Activity Log status colors for sequential prompt messages.
+#### 🌟 Improvements:
+- Improved dark-themed selectors with mouse-wheel and keyboard navigation, consistent dropdown behavior and prompt action icons.
+- The Activity Log starts at its minimum height to leave more room for prompts.
+- Processing displays compact session statistics beside the progress bar, while History displays overall provider totals.
+
+## v1.0.1
 #### 🚀 New Features:
 - Added an optional **Prevent system sleep** checkbox to keep Windows awake while the processing queue is active, including quota waits. Normal power management resumes when processing finishes or stops.
 #### 🛠️ Fixes:

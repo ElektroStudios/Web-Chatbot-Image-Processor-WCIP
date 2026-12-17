@@ -10,6 +10,7 @@ Option Infer Off
 
 Imports System
 Imports System.IO
+Imports System.Collections.Generic
 Imports System.Text.Json.Serialization
 
 #End Region
@@ -39,10 +40,18 @@ Public Class ImageJob
         End Set
     End Property
 
-    ''' <summary>Creates a shallow copy of the image job for staged history updates.</summary>
+    ''' <summary>Creates an independent copy of the image job and its sequence results for staged history updates.</summary>
     ''' <returns>A separate image job containing the current record values.</returns>
     Friend Function Copy() As ImageJob
-        Return DirectCast(Me.MemberwiseClone(), ImageJob)
+        Dim result As ImageJob = DirectCast(Me.MemberwiseClone(), ImageJob)
+        result.SequenceResults = New List(Of PromptStepResult)()
+        If Me.SequenceResults IsNot Nothing Then
+            For Each item As PromptStepResult In Me.SequenceResults
+                If item Is Nothing Then Throw New InvalidDataException("History contains a null prompt step result.")
+                result.SequenceResults.Add(item.Copy())
+            Next
+        End If
+        Return result
     End Function
     ''' <summary>Gets or sets the current processing state.</summary>
     Public Property Status As JobStatus = JobStatus.Pending
@@ -58,6 +67,10 @@ Public Class ImageJob
     Public Property Detail As String = ""
     ''' <summary>Gets or sets the path to the downloaded generated image.</summary>
     Public Property DownloadPath As String = ""
+    ''' <summary>Gets or sets outcomes recorded for an ordered multi-prompt run.</summary>
+    Public Property SequenceResults As New List(Of PromptStepResult)()
+    ''' <summary>Gets or sets whether the sequence needs explicit review or requeue rather than automatic replay.</summary>
+    Public Property SequenceRequiresReview As Boolean
     ''' <summary>Gets or sets the archive path of the original image.</summary>
     Public Property MovedPath As String = ""
     ''' <summary>Gets the actual source path without changing the historical identity.</summary>
@@ -80,7 +93,7 @@ Public Class ImageJob
     ''' <returns>True when the current state permits queue processing.</returns>
     Friend Function IsQueueEligible(autoDownload As Boolean) As Boolean
         Return Me.Status = JobStatus.MovePending OrElse
-            (Not Me.SafeAlternativeGenerated AndAlso
+            (Not Me.SequenceRequiresReview AndAlso Not Me.SafeAlternativeGenerated AndAlso
              (Me.Status = JobStatus.Pending OrElse Me.Status = JobStatus.Failed OrElse
               Me.Status = JobStatus.TemporaryError OrElse Me.Status = JobStatus.NeedsReview OrElse
               (Me.Status = JobStatus.Generated AndAlso autoDownload)))

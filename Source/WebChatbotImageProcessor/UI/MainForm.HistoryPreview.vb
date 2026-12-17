@@ -39,6 +39,8 @@ Partial Public Class MainForm
     Private _historyPreferredMode As HistoryPreviewMode = HistoryPreviewMode.Comparison
     ''' <summary>The identity of the selected history record used to detect selection changes.</summary>
     Private _historyPreviewKey As String = ""
+    ''' <summary>The selected job revision associated with the preview request.</summary>
+    Private _historyPreviewUpdated As DateTimeOffset
     ''' <summary>The text displayed when a history preview bitmap is unavailable or not appropriate.</summary>
     Private _historyPreviewMessage As String = "No image selected."
     ''' <summary>Indicates that the history preview must display its error indicator.</summary>
@@ -69,8 +71,17 @@ Partial Public Class MainForm
         Dim key As String = If(job Is Nothing, "", JobKey(job))
         Dim source As String = If(job Is Nothing, "", If(job.FilePath, ""))
         Dim moved As String = If(job Is Nothing, "", If(job.MovedPath, ""))
-        Dim downloaded As String = If(job Is Nothing, "", If(job.DownloadPath, ""))
+        Me.SyncHistoryResultSelector(job)
+        Dim downloaded As String = Me.SelectedHistoryDownload(job)
+        Dim updated As DateTimeOffset = If(job Is Nothing, DateTimeOffset.MinValue, job.Updated)
         If job IsNot Nothing AndAlso Me._historyPreviewSelected AndAlso key = Me._historyPreviewKey AndAlso source = Me._historyPreviewSource AndAlso moved = Me._historyPreviewMoved AndAlso downloaded = Me._historyPreviewDownload Then
+            ' Retry a previously unavailable generated image after the selected job changes,
+            ' even when its recorded path has not changed.
+            If updated <> Me._historyPreviewUpdated AndAlso Me._historyPreview.GeneratedImage Is Nothing AndAlso File.Exists(downloaded) Then
+                Me.CancelHistoryPreview()
+                Me._historyPreviewBounds = System.Drawing.Size.Empty
+            End If
+            Me._historyPreviewUpdated = updated
             Me.ScheduleHistoryPreview()
             Return
         End If
@@ -80,6 +91,7 @@ Partial Public Class MainForm
         Me._historyPreview.ResetDivider()
         Me._historyPreviewSelected = job IsNot Nothing
         Me._historyPreviewKey = key
+        Me._historyPreviewUpdated = updated
         Me._historyPreviewSource = source
         Me._historyPreviewMoved = moved
         Me._historyPreviewDownload = downloaded

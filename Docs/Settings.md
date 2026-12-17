@@ -14,18 +14,22 @@ These options are configured on the **Processing** tab rather than in the proper
 | Output folder | Provider-specific directory under Pictures; see [Supported Providers](Providers.md). |
 | Include subfolders | Off; enable to scan nested source directories. |
 | Chrome executable | Configured path; Chrome discovery checks supported installations if the configured path cannot be resolved. |
-| Prompt template | User-defined text for the image request. |
+| Prompt sequence | A provider-local ordered list. Uncheck **Enable sequential prompting** to run only the first prompt without deleting the other steps. A single active step retains the previous prompt behavior. |
+| Attach original image | Mandatory for step 1; optional for later steps. Off sends text only in the same conversation. |
+| Download intermediate images | On; when automatic downloads are enabled, save every successful stage. Off saves only the last stage. |
 | Automatically download generated AI images | Off; save the confirmed result when enabled. |
 | Prevent system sleep | Off; request that Windows prevent idle sleep while the queue runs, including quota waits. Does not keep the display on or prevent manual shutdown. |
 | Move source images after successful download | Off; select an archive destination before enabling it. |
-| Rejection follow-up | Off; an optional single follow-up after an eligible rejection. |
+| Rejection follow-up | Off for new steps; each prompt has its own optional single eligible follow-up. |
 | Reattach the original image to the follow-up message | Off; controls whether the optional follow-up includes the original file. |
 
 ## Retry and quota semantics
 
 `MaxTemporaryRetries` is the maximum number of additional attempts after recognized temporary response errors and recoverable response timeouts (the initial attempt is not included). A value of `0` disables these retries. With a budget of two, an eligible failure can be retried at most twice in new conversations. Exhausted jobs remain `Failed` and the queue advances. Failures for which no recovery is defined may stop the queue instead.
 
-The optional rejection follow-up is separate: it uses the configured follow-up text once in the same conversation, subject to eligibility checks. For example, a text-only follow-up is skipped when the response indicates that the image cannot be accessed. The original-request retry budget is not used after a follow-up has been attempted. Neither feature changes the provider's content decisions.
+The optional rejection follow-up is separate: each prompt uses its own configured follow-up text once in the same conversation, subject to the existing eligibility checks. For example, a text-only follow-up is skipped when the response indicates that the image cannot be accessed. The original-request retry budget is not used after a follow-up has been attempted. Neither feature changes the provider's content decisions.
+
+For multiple prompts, the first confirmed temporary-error response can use the existing retry budget in a fresh conversation. Later failures and ambiguous timeouts do not automatically replay the sequence or transfer its dependent steps to another chat. Review interrupted jobs before explicitly requeueing them. See [Prompt sequences](UserGuide.md#prompt-sequences).
 
 Quota handling uses a separate interval. This is the application's wait duration, not a prediction of the service's reset time. Unverified submissions may stop rather than be repeated. Respect the provider's usage limits.
 
@@ -33,7 +37,7 @@ Quota handling uses a separate interval. This is the application's wait duration
 
 | Property-grid name | Default | Description |
 | :--- | ---: | :--- |
-| Image requests per conversation | 20 | Maximum image requests per conversation (1–100). A new conversation starts when this limit is reached. |
+| Image requests per conversation | 20 | Maximum image requests per conversation (1–100). Single-prompt processing starts a new conversation at this limit; multi-prompt processing requires all normal steps to fit the limit and isolates each original in its own conversation. |
 | Response Timeout (seconds) | 300 | Maximum waiting time for one response, in seconds. |
 | Delay between requests (ms) | 1,000 | Delay after a finished request before the next image or retry. Milliseconds. |
 | Quota retry interval (minutes) | 60 | Time to wait before retrying after image quota exhaustion. Minutes (1-1440). |

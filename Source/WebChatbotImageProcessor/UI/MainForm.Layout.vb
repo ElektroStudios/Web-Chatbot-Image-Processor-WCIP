@@ -7,7 +7,7 @@ Imports System.Drawing
 Imports System.Windows.Forms
 Imports WebChatbotImageProcessor.Theming
 
-''' <summary>Implements live splitter dragging and keyboard resizing for the history preview and activity log.</summary>
+''' <summary>Implements live splitter dragging and keyboard resizing for the processing preview, history preview and activity log.</summary>
 Partial Public Class MainForm
     ''' <summary>Coalesces pending splitter layout updates at 25-millisecond intervals.</summary>
     Private ReadOnly _splitterTimer As New System.Windows.Forms.Timer With {.Interval = 25}
@@ -22,11 +22,15 @@ Partial Public Class MainForm
     ''' <summary>Indicates that an unapplied splitter extent is pending.</summary>
     Private _dragDirty As Boolean
     ''' <summary>The activity log's share of the resizable vertical area, retained across visibility changes.</summary>
-    Private _logPercent As Single = 34.0F
+    Private _logPercent As Single
+    ''' <summary>The existing minimum log height, in logical pixels.</summary>
+    Private Const MinimumLogHeight As Integer = 70
+    ''' <summary>Keeps the log at its minimum until the user increases its height.</summary>
+    Private _logAtMinimum As Boolean = True
 
-    ''' <summary>Wires mouse, capture, keyboard and timer events for the two live splitters.</summary>
+    ''' <summary>Wires mouse, capture, keyboard and timer events for the live splitters.</summary>
     Private Sub ConfigureLiveLayout()
-        For Each grip As DarkLiveSplitter In New DarkLiveSplitter() {Me._historySplitter, Me._logSplitter}
+        For Each grip As DarkLiveSplitter In New DarkLiveSplitter() {Me._historySplitter, Me._processingSplitter, Me._logSplitter}
             AddHandler grip.MouseDown, AddressOf Me.SplitterMouseDown
             AddHandler grip.MouseMove, AddressOf Me.SplitterMouseMove
             AddHandler grip.MouseUp, AddressOf Me.SplitterMouseUp
@@ -34,8 +38,15 @@ Partial Public Class MainForm
             AddHandler grip.KeyDown, AddressOf Me.SplitterKeyDown
         Next
         AddHandler Me._splitterTimer.Tick, AddressOf Me.SplitterTick
+        AddHandler Me._queueLayout.SizeChanged, Sub() Me.ConstrainProcessingSplitter()
+        AddHandler Me._promptFrame.Layout, Sub() Me.AlignProcessingProgress()
+        AddHandler Me._promptTabs.Layout, Sub() Me.AlignProcessingProgress()
+        AddHandler Me._promptTabs.SelectedIndexChanged, Sub() Me.AlignProcessingProgress()
+        AddHandler Me._prompt.SizeChanged, Sub() Me.AlignProcessingProgress()
+        AddHandler Me._manualFollowUpDraft.SizeChanged, Sub() Me.AlignProcessingProgress()
         Dim help As New ToolTip(Me.components)
         help.SetToolTip(Me._historySplitter, "Drag to resize the image preview, or use Left/Right.")
+        help.SetToolTip(Me._processingSplitter, "Drag to resize the image preview and prompt editor, or use Left/Right.")
         help.SetToolTip(Me._logSplitter, "Drag to resize the activity log, or use Up/Down.")
     End Sub
 
@@ -103,19 +114,73 @@ Partial Public Class MainForm
         End Try
     End Sub
 
+    ''' <summary>Matches the progress bar's horizontal bounds to the active prompt text editor.</summary>
+    Private Sub AlignProcessingProgress()
+        If Me._closing OrElse Me._setupHidden OrElse Me.IsDisposed OrElse Me.Disposing Then Return
+        Dim editor As Control = If(Me._promptTabs.SelectedTab Is Me._followUpTab, DirectCast(Me._manualFollowUpDraft, Control), Me._prompt)
+        Dim left As Integer = 0
+        Dim ancestor As Control = editor
+        While ancestor IsNot Nothing AndAlso ancestor IsNot Me._promptFrame
+            left += ancestor.Left
+            ancestor = ancestor.Parent
+        End While
+        If ancestor Is Nothing OrElse editor.Width <= 0 Then Return
+        Dim right As Integer = Me._promptFrame.ClientSize.Width - left - editor.Width
+        If left < 0 OrElse right < 0 Then Return
+        Dim current As Padding = Me._progress.Margin
+        Dim aligned As New Padding(Me._promptFrame.Margin.Left + left, current.Top,
+                                   Me._promptFrame.Margin.Right + right, current.Bottom)
+        If current <> aligned Then Me._progress.Margin = aligned
+    End Sub
+
+    ''' <summary>Reserves enough room for both prompt options on one row.</summary>
+    ''' <returns>The minimum editor column width in device pixels.</returns>
+    Private Function ProcessingEditorMinimumWidth() As Integer
+        Dim minimum As Integer = DarkTheme.Scale(Me, 400)
+        If Me._promptStepAttach Is Nothing OrElse Me._downloadIntermediate Is Nothing OrElse Me._downPromptStep Is Nothing Then Return minimum
+        Dim optionsWidth As Integer = Me._promptStepAttach.GetPreferredSize(Size.Empty).Width + Me._promptStepAttach.Margin.Horizontal +
+            Me._downloadIntermediate.GetPreferredSize(Size.Empty).Width + Me._downloadIntermediate.Margin.Horizontal + Me._promptFrame.Margin.Horizontal
+        Dim actionWidth As Integer = Me._promptStepPicker.Margin.Horizontal + DarkTheme.Scale(Me, 110) + Me._promptFrame.Margin.Horizontal
+        For Each button As DarkButton In New DarkButton() {Me._addPromptStep, Me._removePromptStep, Me._upPromptStep, Me._downPromptStep}
+            actionWidth += button.GetPreferredSize(Size.Empty).Width + button.Margin.Horizontal
+        Next
+        Return Math.Max(minimum, Math.Max(optionsWidth, actionWidth))
+    End Function
+
+    ''' <summary>Keeps the prompt pane usable when the form becomes narrower after a splitter drag.</summary>
+    Private Sub ConstrainProcessingSplitter()
+        If Me._closing OrElse Me._setupHidden OrElse Me.IsDisposed OrElse Me.Disposing Then Return
+        Dim layout As DarkTable = Me._queueLayout
+        Dim total As Integer = layout.ClientSize.Width - layout.Padding.Horizontal - CInt(layout.ColumnStyles(1).Width)
+        If total <= 1 Then Return
+        Dim previewMinimum As Integer = Math.Min(DarkTheme.Scale(Me, 140), total \ 2)
+        Dim editorMinimum As Integer = Math.Min(Me.ProcessingEditorMinimumWidth(), total - previewMinimum)
+        Dim percent As Single = layout.ColumnStyles(0).Width
+        Dim constrained As Single = Math.Clamp(percent, CSng(100.0 * previewMinimum / total), CSng(100.0 * (total - editorMinimum) / total))
+        If Math.Abs(constrained - percent) < 0.001F Then Return
+        layout.SuspendLayout()
+        Try
+            layout.ColumnStyles(0).Width = constrained
+            layout.ColumnStyles(2).Width = 100.0F - constrained
+        Finally
+            layout.ResumeLayout(True)
+        End Try
+    End Sub
+
     ''' <summary>Reads the current extent of the panel controlled by a splitter.</summary>
     ''' <param name="grip">The history or activity log splitter whose panel is being resized.</param>
     ''' <returns>The history preview width or activity log height in pixels.</returns>
     Private Function SplitterExtent(grip As DarkLiveSplitter) As Integer
         If grip Is Me._historySplitter Then Return Me._historyBody.GetColumnWidths()(0)
-        Return Me._queueLayout.GetRowHeights()(5)
+        If grip Is Me._processingSplitter Then Return Me._queueLayout.GetColumnWidths()(0)
+        Return Me._queueLayout.GetRowHeights()(Me._queueLayout.GetRow(Me._logFrame))
     End Function
 
     ''' <summary>Reads the pointer coordinate along the selected splitter's movement axis.</summary>
     ''' <param name="grip">The history or activity log splitter whose panel is being resized.</param>
     ''' <returns>The current screen X or Y coordinate in pixels.</returns>
     Private Function SplitterPosition(grip As DarkLiveSplitter) As Integer
-        Return If(grip Is Me._historySplitter, System.Windows.Forms.Cursor.Position.X, System.Windows.Forms.Cursor.Position.Y)
+        Return If(grip.GripOrientation = Orientation.Vertical, System.Windows.Forms.Cursor.Position.X, System.Windows.Forms.Cursor.Position.Y)
     End Function
 
     ''' <summary>Captures a splitter for dragging and suspends background preview regeneration.</summary>
@@ -141,7 +206,7 @@ Partial Public Class MainForm
     Private Sub SplitterMouseMove(sender As Object, e As MouseEventArgs)
         If sender IsNot Me._dragSplitter OrElse Me._dragSplitter Is Nothing Then Return
         Dim delta As Integer = Me.SplitterPosition(Me._dragSplitter) - Me._dragStart
-        Me._dragPending = Me._dragInitial + If(Me._dragSplitter Is Me._historySplitter, delta, -delta)
+        Me._dragPending = Me._dragInitial + If(Me._dragSplitter.GripOrientation = Orientation.Vertical, delta, -delta)
         Me._dragDirty = True
     End Sub
 
@@ -195,7 +260,7 @@ Partial Public Class MainForm
         If Me._closing OrElse Me._dragSplitter IsNot Nothing Then Return
         Dim grip As DarkLiveSplitter = DirectCast(sender, DarkLiveSplitter)
         Dim direction As Integer
-        If grip Is Me._historySplitter Then
+        If grip.GripOrientation = Orientation.Vertical Then
             If e.KeyCode <> Keys.Left AndAlso e.KeyCode <> Keys.Right Then Return
             direction = If(e.KeyCode = Keys.Left, -1, 1)
         Else
@@ -214,28 +279,32 @@ Partial Public Class MainForm
     ''' <param name="requested">The desired panel width or height, in device pixels before clamping.</param>
     Private Sub ApplySplitterExtent(grip As DarkLiveSplitter, requested As Integer)
         Dim isHistory As Boolean = grip Is Me._historySplitter
-        If Not isHistory AndAlso Me._logHidden Then Return
+        Dim isProcessing As Boolean = grip Is Me._processingSplitter
+        Dim vertical As Boolean = grip.GripOrientation = Orientation.Vertical
+        If (isProcessing AndAlso Me._setupHidden) OrElse (Not vertical AndAlso Me._logHidden) Then Return
         Dim layout As DarkReviewLayout = If(isHistory, Me._historyBody, DirectCast(Me._queueLayout, DarkReviewLayout))
-        Dim sizes As Integer() = If(isHistory, layout.GetColumnWidths(), layout.GetRowHeights())
-        Dim first As Integer = If(isHistory, 0, 5)
-        Dim second As Integer = If(isHistory, 2, 1)
+        Dim sizes As Integer() = If(vertical, layout.GetColumnWidths(), layout.GetRowHeights())
+        Dim first As Integer = If(vertical, 0, layout.GetRow(Me._logFrame))
+        Dim second As Integer = If(vertical, 2, 1)
         If sizes.Length <= Math.Max(first, second) Then Return
         Dim total As Integer = sizes(first) + sizes(second)
         If total <= 1 Then Return
-        Dim minimum As Integer = Math.Min(DarkTheme.Scale(grip, If(isHistory, 140, 70)), total \ 2)
-        Dim otherMinimum As Integer = Math.Min(DarkTheme.Scale(grip, If(isHistory, 260, 100)), total - minimum)
+        Dim minimum As Integer = Math.Min(DarkTheme.Scale(grip, If(vertical, 140, MinimumLogHeight)), total \ 2)
+        Dim otherMinimum As Integer = Math.Min(If(isProcessing, Me.ProcessingEditorMinimumWidth(), DarkTheme.Scale(grip, If(isHistory, 260, 100))), total - minimum)
         Dim extent As Integer = Math.Clamp(requested, minimum, total - otherMinimum)
         If extent = sizes(first) Then Return
         Dim percent As Single = CSng(100.0 * extent / total)
         layout.SuspendLayout()
         Try
-            If isHistory Then
+            If vertical Then
                 layout.ColumnStyles(first).Width = percent
                 layout.ColumnStyles(second).Width = 100.0F - percent
             Else
+                Me._logAtMinimum = extent = minimum
                 Me._logPercent = percent
-                layout.RowStyles(first).Height = percent
-                layout.RowStyles(second).Height = 100.0F - percent
+                layout.RowStyles(first).SizeType = If(Me._logAtMinimum, SizeType.Absolute, SizeType.Percent)
+                layout.RowStyles(first).Height = If(Me._logAtMinimum, CSng(minimum), percent)
+                layout.RowStyles(second).Height = If(Me._logAtMinimum, 100.0F, 100.0F - percent)
             End If
         Finally
             layout.ResumeLayout(True)

@@ -9,6 +9,7 @@ Option Infer Off
 #Region " Imports "
 
 Imports System
+Imports System.Collections.Generic
 Imports System.ComponentModel
 Imports System.IO
 Imports System.Text.Json.Serialization
@@ -109,6 +110,15 @@ Partial Public Class AppSettings
     ''' <summary>Gets or sets the configured follow-up text.</summary>
     <Browsable(False)>
     Public Property ManualFollowUpDraft As String = ""
+    ''' <summary>Gets or sets the provider-local ordered prompt steps; empty retains legacy settings.</summary>
+    <Browsable(False)>
+    Public Property PromptSequence As New List(Of PromptStep)()
+    ''' <summary>Gets or sets the prompt mode; missing values retain the previous automatic mode selection.</summary>
+    <Browsable(False)>
+    Public Property SequentialPromptingEnabled As Boolean?
+    ''' <summary>Gets or sets whether intermediate results are downloaded when automatic downloads are enabled.</summary>
+    <Browsable(False)>
+    Public Property DownloadIntermediateImages As Boolean = True
     ''' <summary>Gets or sets whether generated images are downloaded automatically.</summary>
     <Browsable(False)>
     Public Property AutoDownload As Boolean = False

@@ -4,12 +4,16 @@
 
 ## Processing tab
 
+The activity log starts at its minimum height; drag its horizontal splitter to expand it. The prompt and history selectors and the provider menu toggle closed when their opening button is clicked again.
+
+The **Processing** tab shows **Session** statistics (unique source jobs admitted to a processing queue since WCIP started, for the selected provider) alongside the progress bar. The **History** tab shows totals for all records in that provider's persistent history. Both count current image-job states, not individual prompts or attempts. Pending means explicitly Pending; Other includes failures, quota waits, generated-only and in-progress jobs. The progress bar refers only to the current or last queue run.
+
 | Control | Purpose |
 | :--- | :--- |
 | Change mode | Select a chatbot and load its own settings and history. |
 | Source folder / Include subfolders | Select the input directory and whether to scan nested directories. |
 | Output folder / Open downloads | Select and open the destination for generated images. |
-| Prompt template | Enter the instructions submitted with each source image. |
+| Prompt sequence | Select, add, remove, reorder and name the prompts applied to each source image. The Prompt and Rejection follow-up tabs edit the selected step. |
 | Automatically download generated AI images | Save a verified generated image to disk. |
 | Prevent system sleep | Keep Windows awake while the queue is active, including quota waits. |
 | Move source images after successful download | Archive eligible originals after their output has been saved successfully. |
@@ -28,9 +32,28 @@ Enable **Prevent system sleep** before starting an unattended queue if you want 
 
 Keep the browser available during processing. Avoid manual edits, navigation or simultaneous submissions in the automated session: they can invalidate the association between the original image, its message and the generated result.
 
+## Prompt sequences
+
+Uncheck **Enable sequential prompting** to process only prompt 1 (including its own follow-up) without deleting any additional prompts. Check it again to restore the full sequence. The mode is saved per provider. A sequence with one prompt uses the original single-prompt processing workflow. To create a multi-step sequence, select the first prompt, enter its text, and click **Add** to create another. Use **Remove**, **Up**, or **Down** to manage the order. The optional title identifies a step in the editor and history. Each provider keeps its own sequence.
+
+| Setting | Meaning |
+| :--- | :--- |
+| Attach original image | Always enabled for the first step; optional for later steps. When off, only the new text is sent in the existing conversation. Refer explicitly to the previous generated image when editing it. |
+| Rejection follow-up | Each step has its own optional follow-up text, enable checkbox and independent original-image attachment checkbox. It uses the existing eligibility rules and is attempted at most once for that step. Use follow-ups for requests permitted by the service; do not treat a content refusal as a technical failure. |
+| Download intermediate images | With automatic downloads enabled, save every generated stage when checked, or only the final stage when unchecked. Output names include the step number, such as `landscape_P02_ChatGPT_…png`. |
+
+For example, the first prompt can turn a photograph into a watercolor illustration; the next can ask to change the sky of the previously generated illustration without reattaching the original. A third step can reattach the original to create another variation. The provider retains the conversation context even when the original is attached again, so the prompt should say which image it refers to.
+
+A multi-step sequence starts a fresh conversation for each source and advances only after the current step has a verified generated result. The number of normal steps must fit the configured **Image requests per conversation** limit; rejection follow-ups are tracked separately, as in single-prompt mode. Editing is disabled while the queue is active. The original is moved only after the entire sequence and its requested downloads succeed.
+
+> [!IMPORTANT]
+> Earlier results are not automatically regenerated to recover a later failed step. A confirmed first-step temporary error can use the existing retry budget in a fresh conversation. Later errors, timeouts, final rejections and unverified submissions stop the sequence; the history retains its stage outcomes and saved files. A quota notice before the next submission can pause the sequence in the same conversation. Quota after preparation or an attempted submission may require review instead of an automatic retry.
+
+Select a multi-step history row and choose a stage from the output selector to inspect its status and compare its saved image with the original. An unsaved stage has no local generated preview. Reopening WCIP does not automatically resume a partially submitted sequence: review its conversation first. Explicitly requeueing the record restarts from prompt 1 and clears the previous stage references, but does not delete downloaded files. The single-prompt retry workflow is unchanged.
+
 ## History tab
 
-The history records the source path, filename, content fingerprint, status, submission attempts, timestamp, diagnostic details, conversation URL and downloaded path. A recorded archive path is used when the original has been moved.
+The history records the source path, filename, content fingerprint, status, submission attempts, timestamp, diagnostic details, conversation URL and downloaded path. A recorded archive path is used when the original has been moved. Multi-prompt jobs additionally store each stage’s status, attempt count, conversation URL and downloaded path; the main Downloaded file field points to the latest saved result.
 
 Select a single row to see the image preview. **Original**, **AI-generated** and **Compare** become available when the respective files can be loaded. The comparison view needs both previews. Double-click an image to open it in the default editor. Use the context menu to open recorded images or the conversation, or copy selected rows as CSV.
 

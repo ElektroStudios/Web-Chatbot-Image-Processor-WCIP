@@ -64,11 +64,11 @@ winforms
 
 **Web Chatbot Image Processor (WCIP)** is a Windows desktop application that automates batch AI-powered image editing through the web interfaces of **Google Gemini**, **OpenAI ChatGPT**, **xAI Grok** and **Meta AI**.
 
-Select a chatbot, a folder of images and a reusable prompt. WCIP uploads each image, submits the prompt, monitors the response, optionally downloads the result and records the outcome in a persistent history. You can review the originals and generated images side by side afterwards.
+Select a chatbot, a folder of images and a reusable prompt or ordered prompt sequence. WCIP uploads each image, submits the configured instructions, monitors each response, optionally downloads the results and records the outcome in persistent history. You can review the originals and generated images side by side afterwards.
 
 Use it to restore photographs, restyle illustrations, enhance images or perform other image-editing tasks supported by your chosen service. Image processing takes place remotely through Google Chrome using your existing account; no API key or local AI model is required.
 
-**One folder. One prompt. Hundreds of images. No repetitive manual work.**
+**One folder. Reusable prompts. Hundreds of images. No repetitive manual work.**
 
 ## 💡 Motivation
 
@@ -94,11 +94,12 @@ _These demos may show an earlier version of the application._
 
 ## 🤖 Features
 
-- Batch AI-powered image editing with a configurable prompt and selectable Gemini, ChatGPT, Grok and Meta AI providers.
+- Batch AI-powered image editing with single prompts or ordered multi-prompt sequences and selectable Gemini, ChatGPT, Grok and Meta AI providers.
 - Persistent Chrome profiles, settings and processing history for each provider.
 - Browser-based sign-in and automated image processing through all four supported providers.
 - Configurable requests per conversation, response timeouts and retry limits for recognized temporary failures.
-- Optional follow-up prompts and image reattachment.
+- Configurable original-image reattachment and an optional eligible rejection follow-up for each prompt, including the first.
+- Optional intermediate downloads and stage-specific history previews for prompt sequences.
 - Automatic recovery of newly created Meta AI conversations that remain in the sidebar instead of opening in the main view.
 - Automatic folder scanning when starting the queue, optional manual scanning, subdirectory support and cancellable processing.
 - Automatic downloads and optional archival of successfully processed originals.
@@ -127,14 +128,14 @@ _These demos may show an earlier version of the application._
 
 1. Download an available Windows x64 release from the **[Releases page](https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/releases/latest)**, extract it and run `WebChatbotImageProcessor.exe`.
 2. In **Processing**, choose your chatbot using **Change mode**. Use **Sign in (normal Chrome)** to sign in and configure the browser and service language if needed. Close that Chrome session when finished.
-3. Set the **Source folder**, **Output folder** and **Prompt template**. Enable **Automatically download generated AI images** to save results.
+3. Set the **Source folder**, **Output folder** and first prompt in **Prompt sequence**. Add more steps if needed. Enable **Automatically download generated AI images** to save results.
 4. Click **Start queue**. Start with a few images and monitor the **Activity Log**; WCIP scans the source folder automatically.
 5. Open **History** to review results and compare original and generated images.
 
 > [!TIP]
 > Leave **Move source images after successful download** disabled for your first batch. Enable it later if you want WCIP to archive successfully processed originals.
 
-See the [Getting Started guide](Docs/GettingStarted.md) for detailed setup instructions or the [User Guide](Docs/UserGuide.md) for everyday use.
+See the [Getting Started guide](Docs/GettingStarted.md) for detailed setup instructions, the [User Guide](Docs/UserGuide.md) for everyday use, or [Prompt sequences](Docs/UserGuide.md#prompt-sequences) for chained image edits.
 
 ## 📚 Documentation
 

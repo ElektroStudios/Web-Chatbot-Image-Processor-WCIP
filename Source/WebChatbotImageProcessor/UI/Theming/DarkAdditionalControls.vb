@@ -74,6 +74,43 @@ Namespace Theming
     Public Class DarkContextMenu
         Inherits ContextMenuStrip
 
+        ''' <summary>The button owning a toggled drop-down, or Nothing for an ordinary context menu.</summary>
+        Private _toggleOwner As Control
+
+        ''' <summary>Shows this menu as a button-owned drop-down.</summary>
+        ''' <param name="owner">The button that opens and closes the menu.</param>
+        Friend Sub ShowFrom(owner As Control)
+            Me._toggleOwner = owner
+            Me.Show(owner, New Point(0, owner.Height))
+        End Sub
+
+        ''' <summary>Determines whether an owner click should be handled by the button rather than WinForms' automatic dismissal.</summary>
+        ''' <param name="reason">The proposed close reason.</param>
+        ''' <param name="buttons">The currently pressed mouse buttons.</param>
+        ''' <param name="overOwner">Whether the pointer is over the enabled owner button.</param>
+        ''' <returns>True only for a left-button press on the owner.</returns>
+        Friend Shared Function DeferOwnerDismissal(reason As ToolStripDropDownCloseReason, buttons As MouseButtons, overOwner As Boolean) As Boolean
+            Return reason = ToolStripDropDownCloseReason.AppClicked AndAlso (buttons And MouseButtons.Left) = MouseButtons.Left AndAlso overOwner
+        End Function
+
+        ''' <summary>Lets the owner button close an open drop-down exactly once on its next click.</summary>
+        ''' <param name="e">The proposed dismissal event.</param>
+        Protected Overrides Sub OnClosing(e As ToolStripDropDownClosingEventArgs)
+            MyBase.OnClosing(e)
+            Dim owner As Control = Me._toggleOwner
+            If owner IsNot Nothing AndAlso Not owner.IsDisposed AndAlso owner.Enabled AndAlso owner.Visible AndAlso
+               DeferOwnerDismissal(e.CloseReason, Control.MouseButtons, owner.ClientRectangle.Contains(owner.PointToClient(Control.MousePosition))) Then
+                e.Cancel = True
+            End If
+        End Sub
+
+        ''' <summary>Clears the owner after dismissal, leaving ordinary context menus unaffected.</summary>
+        ''' <param name="e">The completed dismissal event.</param>
+        Protected Overrides Sub OnClosed(e As ToolStripDropDownClosedEventArgs)
+            Me._toggleOwner = Nothing
+            MyBase.OnClosed(e)
+        End Sub
+
         ''' <summary>Initializes a new instance of the <see cref="DarkContextMenu"/> class.</summary>
         ''' <remarks>Initializes the themed context menu.</remarks>
         Public Sub New()
@@ -817,6 +854,9 @@ Namespace Theming
         ''' <returns>The shared palette color corresponding to the message category.</returns>
         Public Function ForMessage(message As String) As Color
             Dim value As String = If(message, "").TrimStart()
+            ' Sequence labels and follow-up labels precede the existing severity token.
+            ' Strip only these structured leading labels; never scan response text for status words.
+            value = Regex.Replace(value, "^(?:Prompt [0-9,]+/[0-9,]+\s+)?(?:FOLLOW-UP\s+)?", "", RegexOptions.IgnoreCase, Regex.InfiniteMatchTimeout)
             If Regex.IsMatch(value, "^(?:ERROR|FAILED|NEEDSREVIEW|TIMEDOUT|DOWNLOADFAILED)\b|^Manual download failed\b|^Chrome startup technical details\b|^Chrome close:", RegexOptions.IgnoreCase, Regex.InfiniteMatchTimeout) Then Return DarkTheme.Red
             If Regex.IsMatch(value, "^(?:WARNING|QUOTA(?:EXCEEDED)?|REJECTED|SKIPPED|TEMPORARYERROR|RETRY(?:ING)?|MOVEPENDING)\b|^Stop requested\b|^Operation cancelled\b", RegexOptions.IgnoreCase, Regex.InfiniteMatchTimeout) Then Return DarkTheme.Amber
             If Regex.IsMatch(value, "^(?:COMPLETED|GENERATED|DOWNLOADED)\b|^Manual download saved\b|^Moved original\b", RegexOptions.IgnoreCase, Regex.InfiniteMatchTimeout) Then Return DarkTheme.Green

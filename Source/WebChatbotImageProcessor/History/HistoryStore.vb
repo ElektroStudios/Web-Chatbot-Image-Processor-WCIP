@@ -51,6 +51,17 @@ Friend Class HistoryStore
         Me._jobs = JsonStore.Read(Me._filePath, New List(Of ImageJob)())
         Dim changed As Boolean = False
         For Each job As ImageJob In Me.Jobs
+            If job.SequenceResults Is Nothing Then job.SequenceResults = New List(Of PromptStepResult)()
+            For Each item As PromptStepResult In job.SequenceResults
+                If item Is Nothing Then Throw New InvalidDataException("History contains a null prompt step result.")
+                If item.Status = JobStatus.Sending OrElse item.Status = JobStatus.Submitted Then
+                    item.Status = JobStatus.Failed
+                    item.Detail = "Previous submission or response monitoring did not finish. Review the conversation."
+                    item.Updated = DateTimeOffset.Now
+                    job.SequenceRequiresReview = True
+                    changed = True
+                End If
+            Next
             If job.Status = JobStatus.Rejected OrElse job.Status = JobStatus.QuotaExceeded OrElse job.Status = JobStatus.NeedsReview Then
                 Dim cleaned As String = ResponseClassifier.CleanResponseText(job.Detail)
                 Const unknownPrefix As String = "Unrecognized final response: "
@@ -160,7 +171,14 @@ Friend Class HistoryStore
                 current.Status = state
                 current.Detail = detail
                 current.Updated = now
-                If state = JobStatus.Pending AndAlso clearAlternative Then current.SafeAlternativeGenerated = False
+                If state = JobStatus.Pending AndAlso clearAlternative Then
+                    current.SafeAlternativeGenerated = False
+                    current.SequenceRequiresReview = False
+                    If current.SequenceResults.Count > 0 Then
+                        current.SequenceResults.Clear()
+                        current.DownloadPath = ""
+                    End If
+                End If
                 replacements.Add(job, current)
             End If
             staged.Add(current)

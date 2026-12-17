@@ -35,12 +35,21 @@ Friend Class GenerationResult
     ''' <param name="settings">The active provider's follow-up preferences.</param>
     ''' <returns>The reason to skip the follow-up, or an empty string when eligible.</returns>
     Friend Function FollowUpSkipReason(settings As AppSettings) As String
+        Return Me.FollowUpSkipReason(settings.FollowUpDraftEnabled, settings.FollowUpReattachImage, settings.ManualFollowUpDraft)
+    End Function
+
+    ''' <summary>Applies the same follow-up eligibility rules to a specific prompt step.</summary>
+    ''' <param name="enabled">Whether the follow-up is enabled.</param>
+    ''' <param name="reattach">Whether the follow-up includes the original.</param>
+    ''' <param name="text">The configured follow-up text.</param>
+    ''' <returns>The reason to skip, or an empty string when eligible.</returns>
+    Friend Function FollowUpSkipReason(enabled As Boolean, reattach As Boolean, text As String) As String
         If Me.State <> JobStatus.Rejected Then Return "the result is not a rejection."
-        If Not settings.FollowUpDraftEnabled Then Return "disabled."
-        If String.IsNullOrWhiteSpace(settings.ManualFollowUpDraft) Then Return "the follow-up prompt is empty."
+        If Not enabled Then Return "disabled."
+        If String.IsNullOrWhiteSpace(text) Then Return "the follow-up prompt is empty."
 
         ' Skip the text-only follow-up when the chatbot cannot access the image (without access to the image, extra text cannot fix anything.)
-        If Not settings.FollowUpReattachImage AndAlso ResponseClassifier.IsContentUnavailable(Me.Detail) Then
+        If Not reattach AndAlso ResponseClassifier.IsContentUnavailable(Me.Detail) Then
             Return "the chatbot cannot access the image and image reattachment is disabled."
         End If
         Return ""

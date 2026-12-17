@@ -78,6 +78,14 @@ Namespace Theming
         CompareImages
         ''' <summary>Displays a list with an arrow indicating navigation to a history record.</summary>
         ViewHistory
+        ''' <summary>Displays a plus sign for adding an item.</summary>
+        Add
+        ''' <summary>Displays a minus sign for removing an item.</summary>
+        Remove
+        ''' <summary>Displays an upward arrow for moving an item earlier.</summary>
+        MoveUp
+        ''' <summary>Displays a downward arrow for moving an item later.</summary>
+        MoveDown
     End Enum
 
     ''' <summary>Draws consistent vector icons using the button's current foreground color.</summary>
@@ -107,6 +115,15 @@ Namespace Theming
                         Case ButtonGlyph.Reset
                             canvas.DrawArc(pen, 3, 3, 11, 11, -75, 285)
                             canvas.DrawLines(pen, {New Point(2, 2), New Point(2, 7), New Point(7, 7)})
+                        Case ButtonGlyph.Add, ButtonGlyph.Remove
+                            canvas.DrawLine(pen, 3, 8, 13, 8)
+                            If glyph = ButtonGlyph.Add Then canvas.DrawLine(pen, 8, 3, 8, 13)
+                        Case ButtonGlyph.MoveUp
+                            canvas.DrawLine(pen, 8, 3, 8, 13)
+                            canvas.DrawLines(pen, {New Point(3, 8), New Point(8, 3), New Point(13, 8)})
+                        Case ButtonGlyph.MoveDown
+                            canvas.DrawLine(pen, 8, 3, 8, 13)
+                            canvas.DrawLines(pen, {New Point(3, 8), New Point(8, 13), New Point(13, 8)})
                         Case ButtonGlyph.Collapse
                             canvas.DrawLines(pen, {New Point(3, 10), New Point(8, 5), New Point(13, 10)})
                         Case ButtonGlyph.Expand

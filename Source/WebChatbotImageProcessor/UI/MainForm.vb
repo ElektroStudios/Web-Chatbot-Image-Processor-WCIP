@@ -84,6 +84,10 @@ Partial Public Class MainForm
     Private _operation As Task = Task.CompletedTask
     ''' <summary>The source image records belonging to the current discovered collection.</summary>
     Private _currentJobs As New List(Of ImageJob)()
+    ''' <summary>Tracks unique jobs admitted to a queue during this application session, separately for each provider.</summary>
+    Private ReadOnly _sessionJobKeys As New Dictionary(Of ChatProvider, HashSet(Of String))()
+    ''' <summary>Tracks the jobs admitted to the current or most recent queue run.</summary>
+    Private ReadOnly _queueJobKeys As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
     ''' <summary>Indicates that the Playwright selector inspector is active.</summary>
     Private _inspecting As Boolean
     ''' <summary>The number of submitted messages in the current conversation, including follow-ups, used to detect unexpected turn changes.</summary>
@@ -103,6 +107,8 @@ Partial Public Class MainForm
         Me.ConfigureLiveLayout()
         Me.ConfigureToolbarMinimumWidth()
         Me.ConfigureHistoryPreview()
+        Me.ConfigurePromptSequenceEditor()
+        Me.ConfigureHistoryResultSelector()
         Me.SetProviderLogo(Me._provider)
         Me.ConfigureTabFocusMemory()
         AddHandler Me._grid.SelectionChanged, AddressOf Me.HistorySelectionChanged
@@ -156,6 +162,7 @@ Partial Public Class MainForm
         Me._settings = loaded
         Me._history = history
         Me._provider = provider
+        Me._queueJobKeys.Clear()
     End Sub
 
     ''' <summary>Synchronizes the form controls and provider label with the current settings object.</summary>
@@ -163,11 +170,7 @@ Partial Public Class MainForm
         Me._chromePath.Text = Me._settings.ChromePath
         Me._source.Text = Me._settings.SourceDirectory
         Me._output.Text = Me._settings.OutputDirectory
-        Me._prompt.Text = NormalizeLineEndings(Me._settings.Prompt)
-        Me._enableFollowUpDraft.Checked = Me._settings.FollowUpDraftEnabled
-        Me._followUpReattachImage.Checked = Me._settings.FollowUpReattachImage
-        Me._manualFollowUpDraft.Text = NormalizeLineEndings(Me._settings.ManualFollowUpDraft)
-        Me.UpdateFollowUpDraftControls()
+        Me.LoadPromptSequenceEditor()
         Me._processed.Text = Me._settings.ProcessedDirectory
         Me._moveOriginals.Checked = Me._settings.MoveOriginals
         Me._includeSubdirectories.Checked = Me._settings.IncludeSubdirectories
@@ -371,10 +374,7 @@ Partial Public Class MainForm
         Me._settings.SourceDirectory = Me._source.Text.Trim()
         Me._settings.OutputDirectory = Me._output.Text.Trim()
         Me._settings.ChromePath = Me._chromePath.Text.Trim()
-        Me._settings.Prompt = NormalizeLineEndings(Me._prompt.Text)
-        Me._settings.FollowUpDraftEnabled = Me._enableFollowUpDraft.Checked
-        Me._settings.FollowUpReattachImage = Me._followUpReattachImage.Checked
-        Me._settings.ManualFollowUpDraft = NormalizeLineEndings(Me._manualFollowUpDraft.Text)
+        Me.SavePromptSequenceEditor()
         Me._settings.ProcessedDirectory = Me._processed.Text.Trim()
         Me._settings.MoveOriginals = Me._moveOriginals.Checked
         Me._settings.IncludeSubdirectories = Me._includeSubdirectories.Checked
@@ -410,7 +410,12 @@ Partial Public Class MainForm
     Private Sub ValidateQueueSettings()
         Me._settings.Definition.EnsureQueueSupported()
         If Not Directory.Exists(Me._settings.SourceDirectory) Then Throw New DirectoryNotFoundException(Me._settings.SourceDirectory)
-        If String.IsNullOrWhiteSpace(Me._settings.Prompt) Then Throw New InvalidOperationException("Prompt is empty.")
+        Dim steps As List(Of PromptStep) = PromptSequenceSettings.ReadActiveSteps(Me._settings)
+        If steps.Count = 1 Then
+            If String.IsNullOrWhiteSpace(Me._settings.Prompt) Then Throw New InvalidOperationException("Prompt is empty.")
+        Else
+            PromptSequenceSettings.Validate(steps, Me._settings.MaxImagesPerConversation)
+        End If
         If Me._settings.MoveOriginals Then
             If Not Me._settings.AutoDownload Then Throw New InvalidOperationException("Enable automatic downloads before moving processed originals. Originals are moved only after a successful download.")
             If String.IsNullOrWhiteSpace(Me._settings.ProcessedDirectory) OrElse Not Path.IsPathFullyQualified(Me._settings.ProcessedDirectory) Then Throw New InvalidOperationException("Choose a valid folder for processed originals.")
@@ -451,6 +456,7 @@ Partial Public Class MainForm
         If Me._active OrElse Me._closing Then Return
         Me._cts = New CancellationTokenSource()
         Me._queueActive = isQueue
+        If isQueue Then Me._queueJobKeys.Clear()
         Me._scanActive = isScan
         Me.SetBusy(True)
         Me._operation = Me.ExecuteAsync(action, Me._cts, showErrorDialog)
@@ -470,10 +476,10 @@ Partial Public Class MainForm
             End If
         Catch ex As OperationCanceledException
             Me.Log("Operation cancelled.")
-            Me._status.Text = If(Me._scanActive, "Scan cancelled.", "Stopped. Unfinished files can be retried when you start the queue again.")
+            Me._status.Text = Me.CancelledQueueStatus()
         Catch ex As Microsoft.Playwright.PlaywrightException When cts.IsCancellationRequested AndAlso Not Me._web.IsOpen
             Me.Log("Operation cancelled; browser closed during a Playwright operation. " & ex.Message)
-            Me._status.Text = If(Me._scanActive, "Scan cancelled.", "Stopped. Unfinished files can be retried when you start the queue again.")
+            Me._status.Text = Me.CancelledQueueStatus()
         Catch ex As Exception
             Me.Log("ERROR: " & ex.ToString())
             Me._status.Text = "Stopped: " & ex.Message
@@ -504,6 +510,7 @@ Partial Public Class MainForm
             ctl.Enabled = Not value
         Next
         Me.UpdateFollowUpDraftControls()
+        Me.UpdatePromptSequenceControls()
         Me.UpdateMoveControls()
         Me.UpdateBrowserActions()
         Me.UpdateHistoryActions()
@@ -731,15 +738,23 @@ Partial Public Class MainForm
         Me.Log(Me._provider.ToString() & " automatic downloads: " & If(Me._settings.AutoDownload, "enabled.", "disabled. Generated images will not be downloaded automatically."))
         Await Me.ScanAsync(token).ConfigureAwait(True)
         token.ThrowIfCancellationRequested()
-        Dim quotaJobs As List(Of ImageJob) = Me._currentJobs.Where(Function(j As ImageJob) j.Status = JobStatus.QuotaExceeded).ToList()
+        Dim quotaJobs As List(Of ImageJob) = Me._currentJobs.Where(Function(j As ImageJob) j.Status = JobStatus.QuotaExceeded AndAlso Not j.SequenceRequiresReview).ToList()
         If quotaJobs.Count > 0 Then
             Dim replacements As Dictionary(Of ImageJob, ImageJob) = Await Task.Run(Function() Me._history.UpdateMany(quotaJobs, JobStatus.Pending, "Quota reset confirmed by user.", clearAlternative:=False), token).ConfigureAwait(True)
             Me.ApplyHistoryReplacements(replacements)
             Me.RefreshHistory()
         End If
         Dim pending As List(Of ImageJob) = HistoryStore.GetQueueJobs(Me._currentJobs, Me._settings.AutoDownload)
+        Me.RegisterQueueStatistics(pending)
+        Me.RefreshHistory()
         If pending.Count = 0 Then
-            Me._status.Text = "No pending images."
+            Dim reviewCount As Integer = Enumerable.Count(Me._currentJobs, Function(j As ImageJob) j.SequenceRequiresReview AndAlso j.Status <> JobStatus.Completed AndAlso j.Status <> JobStatus.Rejected)
+            Me._status.Text = If(reviewCount > 0, $"No pending images. {DisplayFormatting.Number(reviewCount)} sequences require review in History.", "No pending images.")
+            Return
+        End If
+        Dim steps As List(Of PromptStep) = PromptSequenceSettings.ReadActiveSteps(Me._settings)
+        If steps.Count > 1 Then
+            Await Me.RunPromptSequencesAsync(pending, steps, token).ConfigureAwait(True)
             Return
         End If
         Dim firstJob As Boolean = True
@@ -758,12 +773,18 @@ Partial Public Class MainForm
                     Exit Do
                 End If
                 If job.Status = JobStatus.MovePending Then
-                    If HasSavedDownload(job) Then
+                    If HasSavedDownload(job) AndAlso SequenceDownloadsAvailable(job) Then
                         If needsMove Then
                             Dim moved As Boolean = Await Me.TryMoveOriginalAsync(job, token).ConfigureAwait(True)
                             If Not moved Then Return
                         End If
                         Me._history.Update(job, JobStatus.Completed, "Downloaded.")
+                        Me.RefreshHistory()
+                        Exit Do
+                    End If
+                    If job.SequenceResults IsNot Nothing AndAlso job.SequenceResults.Count > 0 Then
+                        job.SequenceRequiresReview = True
+                        Me._history.Update(job, JobStatus.Failed, "Sequence download is missing. Review the conversation before requeueing.")
                         Me.RefreshHistory()
                         Exit Do
                     End If
@@ -1150,14 +1171,34 @@ Partial Public Class MainForm
     ''' <summary>Refreshes the history grid, aggregate counts and history action state.</summary>
     Private Sub RefreshHistory()
         Me.RefreshHistoryRows()
-        Dim total As Integer = Me._currentJobs.Count
-        Dim completed As Integer = Enumerable.Count(Me._currentJobs, Function(j As ImageJob) j.Status = JobStatus.Completed)
-        Dim rejected As Integer = Enumerable.Count(Me._currentJobs, Function(j As ImageJob) j.Status = JobStatus.Rejected)
-        Dim pending As Integer = Enumerable.Count(Me._currentJobs, Function(j As ImageJob) j.Status = JobStatus.Pending OrElse j.Status = JobStatus.Failed OrElse j.Status = JobStatus.TemporaryError OrElse j.Status = JobStatus.MovePending)
-        Dim others As Integer = total - completed - rejected - pending
-        Me._stats.Text = $"Total {DisplayFormatting.Number(total)}  |  Done {DisplayFormatting.Number(completed)}  |  Rejected {DisplayFormatting.Number(rejected)}  |  Pending {DisplayFormatting.Number(pending)}  |  Other {DisplayFormatting.Number(others)}"
-        Me._progress.Maximum = Math.Max(1, total)
-        Me._progress.Value = Math.Min(Me._progress.Maximum, completed + rejected)
+        Dim allJobs As List(Of ImageJob) = Me._history.Jobs
+        Dim sessionKeys As HashSet(Of String) = Nothing
+        Me._sessionJobKeys.TryGetValue(Me._provider, sessionKeys)
+        Dim sessionJobs As IEnumerable(Of ImageJob) = If(sessionKeys Is Nothing, Enumerable.Empty(Of ImageJob)(),
+            allJobs.Where(Function(job As ImageJob) sessionKeys.Contains(JobKey(job))))
+        Dim session As New QueueStatistics(sessionJobs)
+        Dim history As New QueueStatistics(allJobs)
+        Dim queue As New QueueStatistics(allJobs.Where(Function(job As ImageJob) Me._queueJobKeys.Contains(JobKey(job))))
+        Me._stats.Text = session.FormatLine("Session")
+        Me._historyStats.Text = history.FormatLine("History")
+        Me._progress.Maximum = Math.Max(1, queue.Total)
+        Me._progress.Value = Math.Min(Me._progress.Maximum, queue.Done + queue.Rejected)
+    End Sub
+
+    ''' <summary>Registers the admitted jobs for session and current queue statistics without counting earlier completed history.</summary>
+    ''' <param name="jobs">The eligible jobs selected for the new queue.</param>
+    Private Sub RegisterQueueStatistics(jobs As IEnumerable(Of ImageJob))
+        Dim sessionKeys As HashSet(Of String) = Nothing
+        If Not Me._sessionJobKeys.TryGetValue(Me._provider, sessionKeys) Then
+            sessionKeys = New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+            Me._sessionJobKeys.Add(Me._provider, sessionKeys)
+        End If
+        Me._queueJobKeys.Clear()
+        For Each job As ImageJob In jobs
+            Dim key As String = JobKey(job)
+            Me._queueJobKeys.Add(key)
+            sessionKeys.Add(key)
+        Next
     End Sub
 
     ''' <summary>Collects the image jobs represented by actually selected history rows.</summary>
@@ -1176,7 +1217,10 @@ Partial Public Class MainForm
                          If state = JobStatus.Pending AndAlso jobs.Exists(Function(j As ImageJob) j.Status = JobStatus.QuotaExceeded) Then
                              If MessageBox.Show(Me, "Only requeue after your chatbot quota has reset. Confirm quota is available?", Me.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
                          End If
-                         If state = JobStatus.Pending AndAlso MessageBox.Show(Me, $"Requeue {DisplayFormatting.Number(jobs.Count)} selected files? A previously submitted request may already have consumed quota.", Me.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+                         If state = JobStatus.Pending Then
+                             Dim sequenceNote As String = If(jobs.Exists(Function(j As ImageJob) j.SequenceResults IsNot Nothing AndAlso j.SequenceResults.Count > 0), Environment.NewLine & "A multi-prompt job restarts at prompt 1. Previous result records are cleared; downloaded files are kept.", "")
+                             If MessageBox.Show(Me, $"Requeue {DisplayFormatting.Number(jobs.Count)} selected files? A previously submitted request may already have consumed quota." & sequenceNote, Me.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
+                         End If
                          Me.BeginOperation(Async Function(token As CancellationToken) As Task
                                                Me._status.Text = $"Updating {DisplayFormatting.Number(jobs.Count)} history entries…"
                                                Dim replacements As Dictionary(Of ImageJob, ImageJob) = Await Task.Run(Function() Me._history.UpdateMany(jobs, state, $"Manually marked {state}")).ConfigureAwait(True)
@@ -1205,6 +1249,8 @@ Partial Public Class MainForm
                               Me._status.Text = "Resetting history database…"
                               Dim backup As String = Await Task.Run(Function() Me._history.Reset()).ConfigureAwait(True)
                               Me._currentJobs.Clear()
+                              Me._queueJobKeys.Clear()
+                              Me._sessionJobKeys.Remove(Me._provider)
                               Me._previewMenuJobKey = ""
                               Me.CancelPreview()
                               Me._previewPath = ""
@@ -1269,6 +1315,7 @@ Partial Public Class MainForm
     ''' <summary>Collapses or restores the setup area and updates the corresponding toolbar caption and glyph.</summary>
     Private Sub TogglePanels()
         Me._setupHidden = Not Me._setupHidden
+        If Me._dragSplitter Is Me._processingSplitter Then Me._processingSplitter.Capture = False
         Me._rootLayout.SuspendLayout()
         Me._queueLayout.SuspendLayout()
         Try
@@ -1277,8 +1324,11 @@ Partial Public Class MainForm
             If Me._setupHidden Then Me._rootLayout.RowStyles(0).Height = 0
             Me._promptFrame.Visible = Not Me._setupHidden
             Me._promptCaption.Visible = Not Me._setupHidden
-            Me._queueLayout.SetColumnSpan(Me._preview, If(Me._setupHidden, 2, 1))
-            Me._queueLayout.SetColumnSpan(Me._fileLabel, If(Me._setupHidden, 2, 1))
+            Me._processingSplitter.Visible = Not Me._setupHidden
+            Me._queueLayout.ColumnStyles(1).Width = If(Me._setupHidden, 0, DarkTheme.Scale(Me, 8))
+            Me._queueLayout.SetColumnSpan(Me._preview, If(Me._setupHidden, 3, 1))
+            Me._queueLayout.SetColumnSpan(Me._fileLabel, If(Me._setupHidden, 3, 1))
+            If Not Me._setupHidden Then Me.ConstrainProcessingSplitter()
             Me._toggleSetup.Text = If(Me._setupHidden, "Show setu&p", "Hide setu&p")
             Me._toggleSetup.Glyph = If(Me._setupHidden, ButtonGlyph.Expand, ButtonGlyph.Collapse)
         Finally
@@ -1298,11 +1348,11 @@ Partial Public Class MainForm
             Me._logCaption.Visible = Not Me._logHidden
             Me._logActions.Visible = Not Me._logHidden
             Me._logFrame.Visible = Not Me._logHidden
-            Me._queueLayout.RowStyles(3).Height = If(Me._logHidden, 0, DarkTheme.Scale(Me, 8))
-            Me._queueLayout.RowStyles(4).Height = If(Me._logHidden, 0, DarkTheme.Scale(Me, 32))
-            Me._queueLayout.RowStyles(5).SizeType = If(Me._logHidden, SizeType.Absolute, SizeType.Percent)
-            Me._queueLayout.RowStyles(5).Height = If(Me._logHidden, 0.0F, Me._logPercent)
-            Me._queueLayout.RowStyles(1).Height = If(Me._logHidden, 100.0F, 100.0F - Me._logPercent)
+            Me._queueLayout.RowStyles(Me._queueLayout.GetRow(Me._logSplitter)).Height = If(Me._logHidden, 0, DarkTheme.Scale(Me, 8))
+            Me._queueLayout.RowStyles(Me._queueLayout.GetRow(Me._logCaption)).Height = If(Me._logHidden, 0, DarkTheme.Scale(Me, 32))
+            Me._queueLayout.RowStyles(Me._queueLayout.GetRow(Me._logFrame)).SizeType = If(Me._logHidden OrElse Me._logAtMinimum, SizeType.Absolute, SizeType.Percent)
+            Me._queueLayout.RowStyles(Me._queueLayout.GetRow(Me._logFrame)).Height = If(Me._logHidden, 0.0F, If(Me._logAtMinimum, CSng(DarkTheme.Scale(Me, MinimumLogHeight)), Me._logPercent))
+            Me._queueLayout.RowStyles(1).Height = If(Me._logHidden OrElse Me._logAtMinimum, 100.0F, 100.0F - Me._logPercent)
             Me._toggleLog.Text = If(Me._logHidden, "Show &log", "Hide &log")
             Me._toggleLog.Glyph = If(Me._logHidden, ButtonGlyph.ShowLog, ButtonGlyph.HideLog)
         Finally
@@ -1380,6 +1430,7 @@ Partial Public Class MainForm
     ''' <summary>Detaches the outgoing provider's history without mutating its bound collection or restoring its selection in another provider.</summary>
     Friend Sub ResetHistoryBinding()
         Me._previewMenuJobKey = ""
+        Me._historyResultKey = ""
         Me._refreshingHistory = True
         Me._grid.SuspendLayout()
         Try
@@ -1702,7 +1753,7 @@ Partial Public Class MainForm
         AddHandler Me.originalEdit.Click, Sub() Me.GuardSync(Sub() OpenImageEditor(OriginalPath(Me.CurrentHistoryJob())))
         AddHandler Me.generatedEdit.Click, Sub() Me.GuardSync(Sub()
                                                                   Dim job As ImageJob = Me.CurrentHistoryJob()
-                                                                  If job IsNot Nothing Then OpenImageEditor(job.DownloadPath)
+                                                                  If job IsNot Nothing Then OpenImageEditor(Me.SelectedHistoryDownload(job))
                                                               End Sub)
         AddHandler Me.openConversation.Click, AddressOf Me.OpenSelectedConversationsClick
         AddHandler Me.historyMenu.Opening, Sub(sender As Object, e As CancelEventArgs)
@@ -1718,7 +1769,7 @@ Partial Public Class MainForm
                                                End If
                                                Me.copyHistoryRows.Enabled = Not Me._closing AndAlso Me._grid.SelectedRows.Count > 0
                                                Me.originalEdit.Enabled = job IsNot Nothing AndAlso File.Exists(OriginalPath(job))
-                                               Me.generatedEdit.Enabled = job IsNot Nothing AndAlso File.Exists(job.DownloadPath)
+                                               Me.generatedEdit.Enabled = job IsNot Nothing AndAlso File.Exists(Me.SelectedHistoryDownload(job))
                                                Me.openConversation.Enabled = Not Me._closing AndAlso Not Me._openingConversations AndAlso Me.HasSelectedConversationUrl()
                                            End Sub
     End Sub

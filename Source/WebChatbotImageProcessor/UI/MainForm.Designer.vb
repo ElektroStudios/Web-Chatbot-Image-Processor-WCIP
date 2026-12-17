@@ -72,6 +72,8 @@ Partial Public Class MainForm
     Private historyPreviewActions As DarkFlow
     ''' <summary>Resizes the history preview and grid horizontally using a live vertical grip.</summary>
     Friend WithEvents _historySplitter As DarkLiveSplitter
+    ''' <summary>Resizes the Processing preview and prompt editor horizontally.</summary>
+    Friend WithEvents _processingSplitter As DarkLiveSplitter
     ''' <summary>Resizes the activity log and processing preview vertically using a live horizontal grip.</summary>
     Friend WithEvents _logSplitter As DarkLiveSplitter
     ''' <summary>Hosts the history preview, splitter and grid in a composited layout.</summary>
@@ -88,6 +90,8 @@ Partial Public Class MainForm
     Friend WithEvents _status As Label
     ''' <summary>Displays summary counts for the current image collection.</summary>
     Friend WithEvents _stats As Label
+    ''' <summary>Displays the persistent history totals for the active provider.</summary>
+    Friend WithEvents _historyStats As Label
     ''' <summary>Visualizes progress of the active queue or scan.</summary>
     Friend WithEvents _progress As DarkProgressBar
     ''' <summary>Displays color-coded activity messages in a native text editor.</summary>
@@ -447,7 +451,10 @@ Partial Public Class MainForm
         Me._stats = New Label()
         Me._stats.Dock = DockStyle.Fill
         Me._stats.TextAlign = ContentAlignment.MiddleLeft
+        Me._stats.AutoEllipsis = True
         Me._stats.Name = "_stats"
+        Me._historyStats = New Label With {.Name = "_historyStats", .Dock = DockStyle.Fill,
+            .TextAlign = ContentAlignment.MiddleLeft, .AutoEllipsis = True, .TabStop = False}
         Me._progress = New DarkProgressBar()
         Me._progress.Dock = DockStyle.Fill
         Me._progress.Maximum = 1
@@ -719,7 +726,7 @@ Partial Public Class MainForm
         Me.settingsTab.Name = "settingsTab"
         Me._queueLayout = New DarkReviewLayout()
         Me._queueLayout.Dock = DockStyle.Fill
-        Me._queueLayout.ColumnCount = 2
+        Me._queueLayout.ColumnCount = 3
         Me._queueLayout.RowCount = 6
         Me._queueLayout.Name = "_queueLayout"
         Me._queueLayout.BackColor = DarkTheme.Window
@@ -754,7 +761,7 @@ Partial Public Class MainForm
         Me.historyLayout = New DarkTable()
         Me.historyLayout.Dock = DockStyle.Fill
         Me.historyLayout.ColumnCount = 1
-        Me.historyLayout.RowCount = 2
+        Me.historyLayout.RowCount = 3
         Me.historyLayout.Name = "historyLayout"
         Me.historyLayout.BackColor = DarkTheme.Window
         Me.historyLayout.ShowBorder = False
@@ -1011,17 +1018,22 @@ Partial Public Class MainForm
         Me._rootLayout.Controls.Add(Me._status, 0, 4)
         Me.tabs.TabPages.AddRange(New TabPage() {Me.queueTab, Me.historyTab, Me.settingsTab})
         Me._queueLayout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 52))
+        Me._queueLayout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 8))
         Me._queueLayout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 48))
         Me._queueLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 27))
-        Me._queueLayout.RowStyles.Add(New RowStyle(SizeType.Percent, 66))
-        Me._queueLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 32))
+        Me._queueLayout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        Me._queueLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 24))
         Me._queueLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 8))
         Me._queueLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 32))
-        Me._queueLayout.RowStyles.Add(New RowStyle(SizeType.Percent, 34))
+        Me._queueLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, MinimumLogHeight))
         Me.queueTab.Controls.Add(Me._queueLayout)
         Me._queueLayout.Controls.Add(Me._fileLabel, 0, 0)
-        Me._queueLayout.Controls.Add(Me._promptCaption, 1, 0)
+        Me._queueLayout.Controls.Add(Me._promptCaption, 2, 0)
         Me._queueLayout.Controls.Add(Me._preview, 0, 1)
+        Me._processingSplitter = New DarkLiveSplitter With {.Name = "_processingSplitter", .Dock = DockStyle.Fill,
+            .GripOrientation = Orientation.Vertical, .AccessibleName = "Resize processing image preview and prompt editor"}
+        Me._queueLayout.Controls.Add(Me._processingSplitter, 1, 0)
+        Me._queueLayout.SetRowSpan(Me._processingSplitter, 2)
         Me._mainPromptFrame.Controls.Add(Me._prompt, 0, 0)
         Me._mainPromptTab.Controls.Add(Me._mainPromptFrame)
         Me._followUpFrame.Controls.Add(Me._manualFollowUpDraft, 0, 0)
@@ -1031,20 +1043,22 @@ Partial Public Class MainForm
         Me._followUpTab.Controls.Add(Me._followUpLayout)
         Me._promptTabs.TabPages.AddRange(New TabPage() {Me._mainPromptTab, Me._followUpTab})
         Me._promptFrame.Controls.Add(Me._promptTabs, 0, 0)
-        Me._queueLayout.Controls.Add(Me._promptFrame, 1, 1)
+        Me._queueLayout.Controls.Add(Me._promptFrame, 2, 1)
         Me._queueLayout.Controls.Add(Me._stats, 0, 2)
-        Me._queueLayout.Controls.Add(Me._progress, 1, 2)
+        Me._queueLayout.SetColumnSpan(Me._stats, 2)
+        Me._queueLayout.Controls.Add(Me._progress, 2, 2)
         Me._logSplitter = New DarkLiveSplitter With {.Dock = DockStyle.Fill, .AccessibleName = "Resize activity log", .Name = "_logSplitter"}
         Me._queueLayout.Controls.Add(Me._logSplitter, 0, 3)
-        Me._queueLayout.SetColumnSpan(Me._logSplitter, 2)
+        Me._queueLayout.SetColumnSpan(Me._logSplitter, 3)
         Me._queueLayout.Controls.Add(Me._logCaption, 0, 4)
         Me._logActions.Controls.AddRange(New Control() {Me._logAutoScroll, Me._clearLog})
-        Me._queueLayout.Controls.Add(Me._logActions, 1, 4)
+        Me._queueLayout.Controls.Add(Me._logActions, 2, 4)
         Me._logFrame.Controls.Add(Me._log, 0, 0)
         Me._queueLayout.Controls.Add(Me._logFrame, 0, 5)
-        Me._queueLayout.SetColumnSpan(Me._logFrame, 2)
+        Me._queueLayout.SetColumnSpan(Me._logFrame, 3)
         Me.historyLayout.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Me.historyLayout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        Me.historyLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 24))
         Me.historyTab.Controls.Add(Me.historyLayout)
         Me.historyActions.Controls.AddRange(New Control() {Me._requeue, Me._markDone, Me._markRejected, Me._openChat, Me._resetHistory})
         Me.historyLayout.Controls.Add(Me.historyActions, 0, 0)
@@ -1069,6 +1083,7 @@ Partial Public Class MainForm
         Me._historyBody.Controls.Add(Me._gridFrame, 2, 0)
         Me._historyBody.SetRowSpan(Me._gridFrame, 2)
         Me.historyLayout.Controls.Add(Me._historyBody, 0, 1)
+        Me.historyLayout.Controls.Add(Me._historyStats, 0, 2)
         Me._grid.Columns.Add(Me.colFileName)
         Me._grid.Columns.Add(Me.colStatus)
         Me._grid.Columns.Add(Me.colAttempts)
@@ -1131,7 +1146,8 @@ Partial Public Class MainForm
         Me._fileLabel.TabIndex = 0
         Me._promptCaption.TabIndex = 1
         Me._preview.TabIndex = 2
-        Me._promptFrame.TabIndex = 3
+        Me._processingSplitter.TabIndex = 3
+        Me._promptFrame.TabIndex = 4
         Me._prompt.TabIndex = 0
         Me._promptTabs.TabIndex = 0
         Me._mainPromptTab.TabIndex = 0
@@ -1142,18 +1158,19 @@ Partial Public Class MainForm
         Me._followUpReattachImage.TabIndex = 1
         Me._followUpFrame.TabIndex = 2
         Me._manualFollowUpDraft.TabIndex = 0
-        Me._stats.TabIndex = 4
-        Me._progress.TabIndex = 5
-        Me._logSplitter.TabIndex = 6
-        Me._logCaption.TabIndex = 7
-        Me._logActions.TabIndex = 8
+        Me._stats.TabIndex = 5
+        Me._progress.TabIndex = 6
+        Me._logSplitter.TabIndex = 7
+        Me._logCaption.TabIndex = 8
+        Me._logActions.TabIndex = 9
         Me._logAutoScroll.TabIndex = 0
         Me._clearLog.TabIndex = 1
-        Me._logFrame.TabIndex = 9
+        Me._logFrame.TabIndex = 10
         Me._log.TabIndex = 0
         Me.historyLayout.TabIndex = 0
         Me.historyActions.TabIndex = 0
         Me._historyBody.TabIndex = 1
+        Me._historyStats.TabIndex = 2
         Me._historyPreview.TabIndex = 0
         Me.historyPreviewActions.TabIndex = 1
         Me._historySplitter.TabIndex = 2
