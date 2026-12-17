@@ -273,7 +273,7 @@ Partial Public Class MainForm
         }
         Me._providerButton = New DarkButton()
         Me._providerButton.Name = "_providerButton"
-        Me._providerButton.Text = "Chatbot: Gemini — Change &mode"
+        Me._providerButton.Text = "Chatbot: ChatGPT — Change &mode"
         Me._providerButton.Glyph = ButtonGlyph.SwitchChatbot
         Me._providerButton.Padding = New Padding(8, 4, 8, 4)
         Me._providerButton.Margin = New Padding(3)

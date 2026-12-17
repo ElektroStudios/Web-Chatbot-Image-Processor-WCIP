@@ -15,7 +15,7 @@ Partial Public Class MainForm
     Inherits Form
 
     ''' <summary>Identifies the active chatbot and determines which provider-specific settings, history and browser profile are used.</summary>
-    Private _provider As ChatProvider = ChatProvider.Gemini
+    Private _provider As ChatProvider = ProviderCatalog.DefaultProvider
     ''' <summary>The active provider settings used to resolve selectors, timeouts and output paths.</summary>
     Private _settings As AppSettings
     ''' <summary>The history store for the currently selected provider.</summary>
@@ -120,8 +120,8 @@ Partial Public Class MainForm
         Me.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)
         Directory.CreateDirectory(AppPaths.Root)
         Try
-            Dim savedMode As String = JsonStore.Read(AppPaths.ModeFile, "Gemini")
-            If Not [Enum].TryParse(savedMode, True, Me._provider) OrElse Not [Enum].IsDefined(GetType(ChatProvider), Me._provider) Then Me._provider = ChatProvider.Gemini
+            Dim savedMode As String = JsonStore.Read(AppPaths.ModeFile, ProviderCatalog.DefaultProvider.ToString())
+            If Not [Enum].TryParse(savedMode, True, Me._provider) OrElse Not [Enum].IsDefined(GetType(ChatProvider), Me._provider) Then Me._provider = ProviderCatalog.DefaultProvider
             Me.LoadProviderData(Me._provider)
         Catch ex As Exception
             MessageBox.Show("Cannot load application data. Existing files were not reset." & Environment.NewLine & ex.Message, Me.Text, MessageBoxButtons.OK, MessageBoxIcon.Error)
