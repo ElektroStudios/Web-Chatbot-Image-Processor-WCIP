@@ -43,6 +43,125 @@ Public NotInheritable Class HistoryStoreTests
         TestWorkspace.Run(AddressOf CancelledDiscovery)
     End Sub
 
+    ''' <summary>Checks manual requeue of moved originals and Windows natural ordering across archived and ordinary jobs.</summary>
+    <Fact>
+    Public Sub RequeuedArchivedOriginalsJoinNaturalQueueOrder()
+        TestWorkspace.Run(AddressOf RequeuedArchivedOriginals)
+    End Sub
+
+    ''' <summary>Checks archive integrity, legacy compatibility, scan scope and unavailable source diagnostics.</summary>
+    <Fact>
+    Public Sub ArchivedRequeueRespectsScopeAndFingerprints()
+        TestWorkspace.Run(AddressOf ArchivedScopeAndFingerprints)
+    End Sub
+
+    ''' <summary>Exercises the completed-to-pending transition for archived files without creating duplicate history entries.</summary>
+    ''' <param name="local">Isolated test directory.</param>
+    Private Shared Sub RequeuedArchivedOriginals(local As String)
+        Dim source As String = Directory.CreateDirectory(Path.Combine(local, "images")).FullName
+        Dim archive As String = Directory.CreateDirectory(Path.Combine(source, "processed")).FullName
+        Dim historyPath As String = Path.Combine(local, "ChatGPT", "history.json")
+        Dim entries As New List(Of ImageJob)()
+        For Each number As Integer In New Integer() {3, 4, 11}
+            Dim name As String = $"image-{number}.png"
+            Dim moved As String = Path.Combine(archive, name)
+            File.WriteAllText(moved, name)
+            entries.Add(New ImageJob With {.FilePath = Path.Combine(source, name), .MovedPath = moved,
+                .ContentHash = HistoryStore.Hash(moved), .Status = If(number = 11, JobStatus.Pending, JobStatus.Completed),
+                .Attempts = 2, .DownloadPath = $"download-{number}.png", .SafeAlternativeGenerated = (number = 3)})
+        Next
+        For Each number As Integer In New Integer() {2, 10}
+            File.WriteAllText(Path.Combine(source, $"image-{number}.png"), $"ordinary-{number}")
+        Next
+        JsonStore.Write(historyPath, entries)
+        Dim store As New HistoryStore(historyPath, ChatProvider.ChatGPT)
+        Dim selected As New List(Of ImageJob) From {store.Jobs(0)}
+        store.UpdateMany(selected, JobStatus.Pending, "Manually marked Pending")
+        Dim settings As New AppSettings With {.SourceDirectory = source, .ProcessedDirectory = archive,
+            .MoveOriginals = True, .IncludeSubdirectories = False, .AutoDownload = True}
+        ' A restart must not lose pending archive records. No second requeue is required.
+        Dim reopened As New HistoryStore(historyPath, ChatProvider.ChatGPT)
+        Dim discovered As List(Of ImageJob) = reopened.Discover(settings, Sub(message As String) Console.WriteLine(message), CancellationToken.None)
+        Dim queue As List(Of ImageJob) = HistoryStore.GetQueueJobs(discovered, settings.AutoDownload)
+        Dim names As String = String.Join(",", queue.Select(Function(job As ImageJob) job.FileName))
+        Xunit.Assert.Equal("image-2.png,image-3.png,image-10.png,image-11.png", names)
+        Xunit.Assert.Equal(5, reopened.Jobs.Count)
+        Dim requeued As ImageJob = queue(1)
+        Xunit.Assert.Same(reopened.Jobs(0), requeued)
+        Xunit.Assert.Equal(JobStatus.Pending, requeued.Status)
+        Xunit.Assert.Equal(2, requeued.Attempts)
+        Xunit.Assert.False(requeued.SafeAlternativeGenerated)
+        Xunit.Assert.Equal("download-3.png", requeued.DownloadPath)
+        Xunit.Assert.Equal(Path.Combine(source, "image-3.png"), requeued.FilePath)
+        Xunit.Assert.Equal(Path.Combine(archive, "image-3.png"), requeued.ProcessingPath)
+        Xunit.Assert.Equal(requeued.ContentHash, HistoryStore.Hash(requeued.ProcessingPath))
+        Xunit.Assert.False(File.Exists(requeued.FilePath))
+        Xunit.Assert.False(requeued.RequiresOriginalMove(True))
+        Xunit.Assert.False(requeued.RequiresOriginalMove(False))
+        Xunit.Assert.True(queue(0).RequiresOriginalMove(True))
+        Xunit.Assert.False(queue(0).RequiresOriginalMove(False))
+        Xunit.Assert.Equal(queue(0).FilePath, queue(0).ProcessingPath)
+        Xunit.Assert.Equal(JobStatus.Completed, reopened.Jobs(1).Status)
+        ' A restored identical copy cannot enqueue the same historical record twice.
+        File.Copy(requeued.MovedPath, requeued.FilePath)
+        discovered = reopened.Discover(settings, Sub(message As String) Console.WriteLine(message), CancellationToken.None)
+        queue = HistoryStore.GetQueueJobs(discovered, settings.AutoDownload)
+        Xunit.Assert.Equal(names, String.Join(",", queue.Select(Function(job As ImageJob) job.FileName)))
+        Xunit.Assert.Equal(5, reopened.Jobs.Count)
+        Xunit.Assert.Equal(requeued.MovedPath, queue(1).ProcessingPath)
+        ' Completion of the repeated request makes it ineligible again without another move.
+        reopened.Update(queue(1), JobStatus.Sending, "Sending")
+        reopened.Update(queue(1), JobStatus.Submitted, "Submitted")
+        reopened = New HistoryStore(historyPath, ChatProvider.ChatGPT)
+        discovered = reopened.Discover(settings, Sub(message As String) Console.WriteLine(message), CancellationToken.None)
+        queue = HistoryStore.GetQueueJobs(discovered, True)
+        Xunit.Assert.Equal(names, String.Join(",", queue.Select(Function(job As ImageJob) job.FileName)))
+        Xunit.Assert.Equal(JobStatus.Failed, queue(1).Status)
+        Xunit.Assert.Equal(requeued.MovedPath, queue(1).ProcessingPath)
+        reopened.Update(queue(1), JobStatus.Completed, "Downloaded.")
+        discovered = reopened.Discover(settings, Sub(message As String) Console.WriteLine(message), CancellationToken.None)
+        Xunit.Assert.Equal("image-2.png,image-10.png,image-11.png", String.Join(",", HistoryStore.GetQueueJobs(discovered, True).Select(Function(job As ImageJob) job.FileName)))
+        Xunit.Assert.True(File.Exists(requeued.MovedPath), "The archived source must remain in place.")
+    End Sub
+
+    ''' <summary>Checks that unavailable or altered archives are reported, not substituted, and that recursion controls original scope.</summary>
+    ''' <param name="local">Isolated test directory.</param>
+    Private Shared Sub ArchivedScopeAndFingerprints(local As String)
+        Dim source As String = Directory.CreateDirectory(Path.Combine(local, "images")).FullName
+        Dim archive As String = Directory.CreateDirectory(Path.Combine(source, "processed")).FullName
+        Dim historyPath As String = Path.Combine(local, "Gemini", "history.json")
+        Dim entries As New List(Of ImageJob)()
+        For Each name As String In New String() {"legacy.png", "missing.png", "changed.png", "nested.png", "outside.png"}
+            Dim moved As String = Path.Combine(archive, name)
+            File.WriteAllText(moved, name)
+            Dim original As String = Path.Combine(source, name)
+            If String.Equals(name, "nested.png", StringComparison.Ordinal) Then original = Path.Combine(source, "subfolder", name)
+            If String.Equals(name, "outside.png", StringComparison.Ordinal) Then original = Path.Combine(local, "images-other", name)
+            Dim digest As String = If(String.Equals(name, "legacy.png", StringComparison.Ordinal), LegacyHash(moved), HistoryStore.Hash(moved))
+            entries.Add(New ImageJob With {.FilePath = original, .MovedPath = moved, .ContentHash = digest, .Status = JobStatus.Pending})
+        Next
+        File.Delete(entries(1).MovedPath)
+        File.WriteAllText(entries(2).MovedPath, "different bytes")
+        JsonStore.Write(historyPath, entries)
+        Dim store As New HistoryStore(historyPath, ChatProvider.Gemini)
+        Dim settings As New AppSettings With {.SourceDirectory = source, .ProcessedDirectory = archive,
+            .IncludeSubdirectories = False, .MoveOriginals = False, .AutoDownload = True}
+        Dim messages As New List(Of String)()
+        Dim discovered As List(Of ImageJob) = store.Discover(settings, AddressOf messages.Add, CancellationToken.None)
+        Xunit.Assert.Equal(1, discovered.Count)
+        Xunit.Assert.Equal("legacy.png", discovered(0).FileName)
+        Xunit.Assert.Equal(HistoryStore.Hash(entries(0).MovedPath), discovered(0).ContentHash)
+        Xunit.Assert.True(messages.Any(Function(message As String) message.Contains("missing.png", StringComparison.Ordinal) AndAlso message.Contains("Archived source unavailable", StringComparison.Ordinal)))
+        Xunit.Assert.True(messages.Any(Function(message As String) message.Contains("changed.png", StringComparison.Ordinal) AndAlso message.Contains("fingerprint has changed", StringComparison.Ordinal)))
+        Xunit.Assert.Equal(5, store.Jobs.Count)
+        Xunit.Assert.True(store.Jobs.All(Function(job As ImageJob) job.Status = JobStatus.Pending))
+        Xunit.Assert.Equal(entries(2).ContentHash, store.Jobs(2).ContentHash)
+        settings.IncludeSubdirectories = True
+        discovered = store.Discover(settings, AddressOf messages.Add, CancellationToken.None)
+        Xunit.Assert.Equal("legacy.png,nested.png", String.Join(",", HistoryStore.GetQueueJobs(discovered, True).Select(Function(job As ImageJob) job.FileName)))
+        Xunit.Assert.Equal(5, store.Jobs.Count)
+    End Sub
+
     ''' <summary>Calculates the historical SHA-256 fingerprint used to prepare a compatibility test fixture.</summary>
     ''' <param name="filePath">The fixture file whose SHA-256 digest is required.</param>
     ''' <returns>The legacy content digest.</returns>

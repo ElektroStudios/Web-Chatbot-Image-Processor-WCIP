@@ -60,6 +60,32 @@ Public Class ImageJob
     Public Property DownloadPath As String = ""
     ''' <summary>Gets or sets the archive path of the original image.</summary>
     Public Property MovedPath As String = ""
+    ''' <summary>Gets the actual source path without changing the historical identity.</summary>
+    <JsonIgnore>
+    Friend ReadOnly Property ProcessingPath As String
+        Get
+            Return If(String.IsNullOrWhiteSpace(Me.MovedPath), Me.FilePath, Me.MovedPath)
+        End Get
+    End Property
+
+    ''' <summary>Determines whether an original still needs to be archived after a successful download.</summary>
+    ''' <param name="moveOriginals">Whether moving originals is enabled for the current queue.</param>
+    ''' <returns>True when the original has not already been archived and moving is enabled.</returns>
+    Friend Function RequiresOriginalMove(moveOriginals As Boolean) As Boolean
+        Return moveOriginals AndAlso String.IsNullOrWhiteSpace(Me.MovedPath)
+    End Function
+
+    ''' <summary>Determines whether the job is eligible for processing after quota handling.</summary>
+    ''' <param name="autoDownload">Whether automatic downloading is enabled.</param>
+    ''' <returns>True when the current state permits queue processing.</returns>
+    Friend Function IsQueueEligible(autoDownload As Boolean) As Boolean
+        Return Me.Status = JobStatus.MovePending OrElse
+            (Not Me.SafeAlternativeGenerated AndAlso
+             (Me.Status = JobStatus.Pending OrElse Me.Status = JobStatus.Failed OrElse
+              Me.Status = JobStatus.TemporaryError OrElse Me.Status = JobStatus.NeedsReview OrElse
+              (Me.Status = JobStatus.Generated AndAlso autoDownload)))
+    End Function
+
     ''' <summary>Gets the file name of the source image.</summary>
     <JsonIgnore>
     Public ReadOnly Property FileName As String

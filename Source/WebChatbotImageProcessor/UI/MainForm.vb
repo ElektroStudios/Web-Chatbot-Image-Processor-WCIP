@@ -702,14 +702,14 @@ Partial Public Class MainForm
         ' Remove it only from this run's collection; no submission was made.
         Me._history.Update(job, If(job.Status = JobStatus.MovePending, JobStatus.MovePending, JobStatus.Pending), reason)
         Me._currentJobs.Remove(job)
-        If String.Equals(Me._preview.AccessibleDescription, job.FilePath, StringComparison.OrdinalIgnoreCase) Then
+        If String.Equals(Me._preview.AccessibleDescription, job.ProcessingPath, StringComparison.OrdinalIgnoreCase) Then
             Me.CancelPreview()
             Me._previewPath = ""
             Me._preview.AccessibleDescription = ""
             Me.SetPreviewImage(Nothing)
             Me._fileLabel.Text = job.FileName & " — skipped"
         End If
-        Me.Log("SKIPPED: " & job.FilePath & " — " & reason)
+        Me.Log($"SKIPPED: {job.ProcessingPath} — {reason}")
         Me.RefreshHistory()
     End Sub
 
@@ -737,7 +737,7 @@ Partial Public Class MainForm
             Me.ApplyHistoryReplacements(replacements)
             Me.RefreshHistory()
         End If
-        Dim pending As List(Of ImageJob) = Me._currentJobs.Where(Function(j As ImageJob) j.Status = JobStatus.MovePending OrElse (Not j.SafeAlternativeGenerated AndAlso (j.Status = JobStatus.Pending OrElse j.Status = JobStatus.Failed OrElse j.Status = JobStatus.TemporaryError OrElse j.Status = JobStatus.NeedsReview OrElse (j.Status = JobStatus.Generated AndAlso Me._settings.AutoDownload)))).OrderBy(Function(j As ImageJob) j.FilePath, WindowsNaturalComparer.Instance).ToList()
+        Dim pending As List(Of ImageJob) = HistoryStore.GetQueueJobs(Me._currentJobs, Me._settings.AutoDownload)
         If pending.Count = 0 Then
             Me._status.Text = "No pending images."
             Return
@@ -751,13 +751,15 @@ Partial Public Class MainForm
             Dim rejectionDetail As String = ""
             Do
                 token.ThrowIfCancellationRequested()
-                If Not File.Exists(job.FilePath) Then
+                Dim sourcePath As String = job.ProcessingPath
+                Dim needsMove As Boolean = job.RequiresOriginalMove(Me._settings.MoveOriginals)
+                If Not File.Exists(sourcePath) Then
                     Me.SkipUnavailableSource(job, "Source file is missing or inaccessible. No request sent.")
                     Exit Do
                 End If
                 If job.Status = JobStatus.MovePending Then
                     If HasSavedDownload(job) Then
-                        If Me._settings.MoveOriginals Then
+                        If needsMove Then
                             Dim moved As Boolean = Await Me.TryMoveOriginalAsync(job, token).ConfigureAwait(True)
                             If Not moved Then Return
                         End If
@@ -773,7 +775,7 @@ Partial Public Class MainForm
                     End If
                     Me._history.Update(job, JobStatus.Pending, "Previously downloaded file is missing; retrying processing.")
                 End If
-                If Me._settings.MoveOriginals Then
+                If needsMove Then
                     Dim target As String = Path.Combine(Path.GetFullPath(Me._settings.ProcessedDirectory), job.FileName)
                     If File.Exists(target) OrElse Directory.Exists(target) Then
                         Me._history.Update(job, JobStatus.Failed, "Cannot move original: destination already exists: " & target)
@@ -784,7 +786,7 @@ Partial Public Class MainForm
                 End If
                 Me.ShowProcessingPreview(job)
                 token.ThrowIfCancellationRequested()
-                If Not File.Exists(job.FilePath) Then
+                If Not File.Exists(sourcePath) Then
                     Me.SkipUnavailableSource(job, "Source file is missing or inaccessible. No request sent.")
                     Exit Do
                 End If
@@ -809,7 +811,7 @@ Partial Public Class MainForm
                 Dim sourceStream As FileStream = Nothing
                 ' File.Exists alone is not sufficient: the file can disappear before OpenRead.
                 Try
-                    sourceStream = New FileStream(job.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                    sourceStream = New FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read)
                 Catch ex As FileNotFoundException
                     Me.SkipUnavailableSource(job, "Source file no longer exists. No request sent.")
                     Exit Do
@@ -847,7 +849,7 @@ Partial Public Class MainForm
                     Dim unexpectedUsers As Boolean = If(Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT, beforeUsers > Me._turns, beforeUsers <> Me._turns)
                     If beforeResponses <> Me._turns OrElse unexpectedUsers Then Throw New InvalidOperationException("Conversation changed unexpectedly. Do not send messages manually while queue is running.")
                     ' No send has occurred yet: an attachment failure leaves the job pending.
-                    Await Me._web.PrepareAsync(job.FilePath, Me._settings.Prompt, token).ConfigureAwait(True)
+                    Await Me._web.PrepareAsync(sourcePath, Me._settings.Prompt, token).ConfigureAwait(True)
                 End Using
                 If Await Me._web.CheckQuotaAsync().ConfigureAwait(True) Then
                     Me._history.Update(job, JobStatus.QuotaExceeded, "Visible quota message after attachment, before submission.")
@@ -888,7 +890,7 @@ Partial Public Class MainForm
                     If skipReason.Length = 0 Then
                         followUpUsed = True
                         rejectionDetail = result.Detail
-                        result = Await Me.SendFollowUpAsync(job, token).ConfigureAwait(True)
+                        result = Await Me.SendFollowUpAsync(job, sourcePath, token).ConfigureAwait(True)
                         Me.Log("FOLLOW-UP " & ResultLabel(result) & ": " & job.FileName & " — " & result.Detail)
                         Me.RefreshHistory()
                     ElseIf Me._settings.FollowUpDraftEnabled Then
@@ -935,7 +937,7 @@ Partial Public Class MainForm
                                 Me.Log("Starting automatic download: " & job.FileName)
                                 job.DownloadPath = Await Me._web.DownloadFullSizeAsync(result.Response, job.FilePath, token).ConfigureAwait(True)
                                 If Not HasSavedDownload(job) Then Throw New IOException("The downloaded file is missing or empty.")
-                                Me._history.Update(job, If(Me._settings.MoveOriginals AndAlso Not job.SafeAlternativeGenerated, JobStatus.MovePending, JobStatus.Completed), "Downloaded.")
+                                Me._history.Update(job, If(needsMove AndAlso Not job.SafeAlternativeGenerated, JobStatus.MovePending, JobStatus.Completed), "Downloaded.")
                                 Me.Log("DOWNLOADED: " & job.FileName)
                             Catch ex As Exception
                                 Me._history.Update(job, If(job.SafeAlternativeGenerated, JobStatus.Generated, JobStatus.Failed), "Automatic download failed or cancelled: " & ex.Message)
@@ -943,7 +945,7 @@ Partial Public Class MainForm
                                 Me._status.Text = "Download failed. Queue stopped: " & job.FileName
                                 Return
                             End Try
-                            If Me._settings.MoveOriginals AndAlso Not job.SafeAlternativeGenerated Then
+                            If needsMove AndAlso Not job.SafeAlternativeGenerated Then
                                 Dim moved As Boolean = Await Me.TryMoveOriginalAsync(job, token).ConfigureAwait(True)
                                 If Not moved Then Return
                                 Me._history.Update(job, JobStatus.Completed, "Downloaded.")
@@ -1032,12 +1034,13 @@ Partial Public Class MainForm
     ' Sends the user's follow-up once in the same chat, optionally with the original image.
     ''' <summary>Handles the configured follow-up workflow for the supplied job and records the resulting generation outcome.</summary>
     ''' <param name="job">The history record associated with the source image.</param>
+    ''' <param name="sourcePath">The actual original or archived source used for the initial submission.</param>
     ''' <param name="token">The cancellation token used to observe a request to stop the operation.</param>
     ''' <returns>A task whose result is the resulting generation outcome.</returns>
     '''
     ''' <exception cref="InvalidOperationException">The conversation changed unexpectedly before the follow-up could be submitted.</exception>
     ''' <exception cref="IOException">The original image cannot be read or its fingerprint has changed.</exception>
-    Private Async Function SendFollowUpAsync(job As ImageJob, token As CancellationToken) As Task(Of GenerationResult)
+    Private Async Function SendFollowUpAsync(job As ImageJob, sourcePath As String, token As CancellationToken) As Task(Of GenerationResult)
         Dim text As String = NormalizeLineEndings(Me._settings.ManualFollowUpDraft).Trim()
         Dim reattach As Boolean = Me._settings.FollowUpReattachImage
         Me.Log($"FOLLOW-UP: sending your extra instructions once for {job.FileName}{If(reattach, " with the original image.", ".")}")
@@ -1054,11 +1057,11 @@ Partial Public Class MainForm
             End If
             If reattach Then
                 ' Revalidate the same source and prevent write/delete sharing until it has been attached.
-                Using sourceStream As New FileStream(job.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                Using sourceStream As New FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read)
                     Dim actualHash As String = Await Task.Run(Function() HistoryStore.Hash(sourceStream, token), token).ConfigureAwait(True)
                     If Not String.Equals(job.ContentHash, actualHash, StringComparison.OrdinalIgnoreCase) Then Throw New IOException("Source changed after the initial submission. The follow-up was not sent.")
                     Me.Log($"FOLLOW-UP: reattaching {job.FileName}.")
-                    Await Me._web.PrepareAsync(job.FilePath, text, token, requireEmptyDraft:=True).ConfigureAwait(True)
+                    Await Me._web.PrepareAsync(sourcePath, text, token, requireEmptyDraft:=True).ConfigureAwait(True)
                 End Using
             Else
                 Await Me._web.PrepareFollowUpAsync(text, token).ConfigureAwait(True)
@@ -1078,7 +1081,7 @@ Partial Public Class MainForm
             job.Attempts += 1
             Me._history.Update(job, JobStatus.Sending, "About to submit the follow-up to " & Me._provider.ToString() & ".")
             Me.RefreshHistory()
-            Await Me._web.SendAsync(token, textOnlyFollowUp:=Not reattach, expectedImagePath:=If(reattach, job.FilePath, Nothing)).ConfigureAwait(True)
+            Await Me._web.SendAsync(token, textOnlyFollowUp:=Not reattach, expectedImagePath:=If(reattach, sourcePath, Nothing)).ConfigureAwait(True)
             Me._turns += 1
             job.ConversationUrl = Me._web.CurrentUrl
             Me._history.Update(job, JobStatus.Submitted, "Follow-up sent. Waiting for " & Me._provider.ToString() & ".")
@@ -1741,11 +1744,12 @@ Partial Public Class MainForm
     Friend Sub ShowProcessingPreview(job As ImageJob)
         ArgumentNullException.ThrowIfNull(job)
         Dim key As String = JobKey(job)
-        If Not String.Equals(Me._previewJobKey, key, StringComparison.OrdinalIgnoreCase) AndAlso String.Equals(Me._previewPath, job.FilePath, StringComparison.OrdinalIgnoreCase) Then
+        Dim sourcePath As String = job.ProcessingPath
+        If Not String.Equals(Me._previewJobKey, key, StringComparison.OrdinalIgnoreCase) AndAlso String.Equals(Me._previewPath, sourcePath, StringComparison.OrdinalIgnoreCase) Then
             Me.CancelPreview()
             Me.SetPreviewImage(Nothing)
         End If
-        Me.ShowPreview(job.FilePath)
+        Me.ShowPreview(sourcePath)
         Me._previewJobKey = If(String.IsNullOrEmpty(Me._previewPath), "", key)
     End Sub
 

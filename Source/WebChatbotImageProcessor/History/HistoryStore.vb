@@ -272,6 +272,55 @@ Friend Class HistoryStore
         If Not String.IsNullOrWhiteSpace(job.MovedPath) Then archived.Add(job.MovedPath & "|" & job.ContentHash)
     End Sub
 
+    ''' <summary>Checks whether a historical original belongs to the configured source collection.</summary>
+    ''' <param name="filePath">The original source path recorded in history.</param>
+    ''' <param name="sourceDirectory">The normalized source directory.</param>
+    ''' <param name="includeSubdirectories">Whether nested originals are included.</param>
+    ''' <returns>True when the original path is within the current scan scope.</returns>
+    Private Shared Function IsInSourceScope(filePath As String, sourceDirectory As String, includeSubdirectories As Boolean) As Boolean
+        If String.IsNullOrWhiteSpace(filePath) OrElse Not Path.IsPathFullyQualified(filePath) Then Return False
+        Dim relative As String = Path.GetRelativePath(sourceDirectory, filePath)
+        If Path.IsPathRooted(relative) OrElse String.Equals(relative, "..", StringComparison.Ordinal) OrElse
+            relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal) Then Return False
+        Return includeSubdirectories OrElse String.IsNullOrEmpty(Path.GetDirectoryName(relative))
+    End Function
+
+    ''' <summary>Returns the eligible jobs in Windows natural order using their original paths.</summary>
+    ''' <param name="jobs">The committed jobs discovered for the current source collection.</param>
+    ''' <param name="autoDownload">Whether automatic downloading is enabled.</param>
+    ''' <returns>The naturally ordered processing queue.</returns>
+    Friend Shared Function GetQueueJobs(jobs As IEnumerable(Of ImageJob), autoDownload As Boolean) As List(Of ImageJob)
+        Return jobs.Where(Function(job As ImageJob) job.IsQueueEligible(autoDownload)).OrderBy(Function(job As ImageJob) job.FilePath, WindowsNaturalComparer.Instance).ToList()
+    End Function
+
+    ''' <summary>Verifies the archived source of an eligible historical record and upgrades its legacy fingerprint when necessary.</summary>
+    ''' <param name="job">The staged historical record to verify.</param>
+    ''' <param name="report">The callback receiving diagnostic messages.</param>
+    ''' <param name="token">The cancellation token for hashing the archived source.</param>
+    ''' <returns>True when the archived file exists and matches the recorded fingerprint.</returns>
+    Private Shared Function VerifyArchivedSource(job As ImageJob, report As Action(Of String), token As CancellationToken) As Boolean
+        Dim digest As String
+        Dim legacyDigest As String = Nothing
+        Dim needsLegacy As Boolean = IsLegacyHash(job.ContentHash)
+        Try
+            Using stream As New FileStream(job.MovedPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan)
+                digest = HashContent(stream, needsLegacy, legacyDigest, token)
+            End Using
+        Catch ex As IOException
+            report($"SKIPPED: {job.FilePath} — Archived source unavailable: {job.MovedPath} — {ex.Message}")
+            Return False
+        Catch ex As UnauthorizedAccessException
+            report($"SKIPPED: {job.FilePath} — Archived source inaccessible: {job.MovedPath} — {ex.Message}")
+            Return False
+        End Try
+        If Not String.Equals(job.ContentHash, If(needsLegacy, legacyDigest, digest), StringComparison.OrdinalIgnoreCase) Then
+            report($"SKIPPED: {job.FilePath} — Archived source fingerprint has changed: {job.MovedPath}")
+            Return False
+        End If
+        job.ContentHash = digest
+        Return True
+    End Function
+
     ''' <summary>Scans and hashes images, committing history only after successful discovery.</summary>
     ''' <param name="settings">The settings for the selected provider.</param>
     ''' <param name="report">The callback that receives diagnostic messages.</param>
@@ -377,8 +426,22 @@ Friend Class HistoryStore
                 staged.Add(job)
                 map.Add(key, job)
             End If
-            result.Add(job)
+            ' Archived jobs are reconciled below using their recorded archive, not a
+            ' replacement file that happens to occupy the original path.
+            If String.IsNullOrWhiteSpace(job.MovedPath) OrElse
+                (job.Status <> JobStatus.QuotaExceeded AndAlso Not job.IsQueueEligible(settings.AutoDownload)) Then result.Add(job)
         Next
+        ' An explicit requeue must remain discoverable even when its original was
+        ' moved into an excluded archive (including with recursion disabled).
+        Dim sourceDirectory As String = Path.GetFullPath(settings.SourceDirectory)
+        For Each job As ImageJob In staged
+            token.ThrowIfCancellationRequested()
+            If String.IsNullOrWhiteSpace(job.MovedPath) OrElse
+                (job.Status <> JobStatus.QuotaExceeded AndAlso Not job.IsQueueEligible(settings.AutoDownload)) OrElse
+                Not IsInSourceScope(job.FilePath, sourceDirectory, settings.IncludeSubdirectories) Then Continue For
+            If VerifyArchivedSource(job, report, token) Then result.Add(job)
+        Next
+        result = result.OrderBy(Function(job As ImageJob) job.FilePath, WindowsNaturalComparer.Instance).ToList()
         token.ThrowIfCancellationRequested()
         ' Atomic replacement is a commit point: do not cancel halfway through it.
         JsonStore.Write(Me._filePath, staged)

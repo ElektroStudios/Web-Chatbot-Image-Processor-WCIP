@@ -34,7 +34,7 @@ The history records the source path, filename, content fingerprint, status, subm
 
 Select a single row to see the image preview. **Original**, **AI-generated** and **Compare** become available when the respective files can be loaded. The comparison view needs both previews. Double-click an image to open it in the default editor. Use the context menu to open recorded images or the conversation, or copy selected rows as CSV.
 
-When processing is idle, select rows to use **Requeue selected**, **Mark completed** or **Mark rejected**. Manual status changes do not generate or download images. **Reset database…** backs up and resets the current provider's history after confirmation; it does not delete the source images, generated files, settings or Chrome profile. Previously processed source images can be discovered again.
+When processing is idle, select rows to use **Requeue selected**, **Mark completed** or **Mark rejected**. Manual status changes do not generate or download images. Requeued originals that were previously moved are processed from their recorded archive path, even when subdirectory scanning is disabled. Their original paths must belong to the configured source collection. They retain their Windows natural position in the queue, are fingerprint-verified, and are not moved again. Missing, inaccessible or changed archived originals remain in history and are reported in the activity log. **Reset database…** backs up and resets the current provider's history after confirmation; it does not delete the source images, generated files, settings or Chrome profile. Previously processed source images can be discovered again.
 
 | Status | Meaning |
 | :--- | :--- |
