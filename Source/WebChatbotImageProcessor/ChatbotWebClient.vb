@@ -1,4 +1,4 @@
-Imports System
+﻿Imports System
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading.Tasks
@@ -967,6 +967,7 @@ Partial Friend Class ChatbotWebClient
         Await Me.RestoreMinimizedChromeAsync().ConfigureAwait(False)
         token.ThrowIfCancellationRequested()
         If Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False) Then Throw New InvalidOperationException("The chatbot is still generating.")
+        If Me._settings.Provider = ChatProvider.MetaAI Then Await Me.CaptureMetaAIHistoryAsync(token).ConfigureAwait(False)
         If Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT AndAlso AppSettings.SelectorConfigured(Me._settings.DownloadDialogSelector) Then
             If Await VisibleAsync(Me._page.Locator(Me._settings.DownloadDialogSelector)).ConfigureAwait(False) Then Throw New InvalidOperationException("Close the open ChatGPT dialog before continuing. No request was sent.")
         End If
@@ -1090,6 +1091,7 @@ Partial Friend Class ChatbotWebClient
         Await Assertions.Expect(send).ToBeEnabledAsync(New LocatorAssertionsToBeEnabledOptions With {.Timeout = AppSettings.Milliseconds(Me._settings.SendEnabledTimeoutSeconds)}).ConfigureAwait(False)
         token.ThrowIfCancellationRequested()
         If Me._settings.Definition.Workflow = ProviderWorkflow.DirectImage Then
+            If Me._settings.Provider = ChatProvider.MetaAI Then Await Me.CaptureMetaAISubmissionAsync(token).ConfigureAwait(False)
             Await Me.ValidateDirectSubmissionAsync(textOnlyFollowUp, token).ConfigureAwait(False)
         ElseIf textOnlyFollowUp Then
             ' No attachment is involved. Only recheck composer and response identity.

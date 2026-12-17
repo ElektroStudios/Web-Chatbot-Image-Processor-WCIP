@@ -1,0 +1,207 @@
+﻿Option Strict On
+Option Explicit On
+Option Infer Off
+
+Imports System
+Imports System.Collections.Generic
+Imports System.Diagnostics
+Imports System.Linq
+Imports System.Text.RegularExpressions
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports Microsoft.Playwright
+
+''' <summary>Recovers Meta AI conversations that were created in history without opening in the main view.</summary>
+Partial Friend Class ChatbotWebClient
+    Private Const MetaAIHistoryLinkSelector As String = "a[href]"
+    Private Const MetaAIRecoveryGraceMilliseconds As Integer = 3000
+    Private Const MetaAIHistoryStableMilliseconds As Integer = 1500
+    Private _metaAIHistoryBefore As String() = Nothing
+    Private _metaAIHomeSubmission As Boolean
+    Private _metaAIRecoveryPrompt As String = ""
+    Private _metaAIRecoveryFile As String = ""
+    Private _metaAIRecoveryCandidate As String = ""
+    Private ReadOnly _metaAIRecoveryCandidateStable As New Stopwatch()
+    Private _metaAIRecoverySidebarAttempted As Boolean
+    Private _metaAIRecoveredPath As String = ""
+    Private _metaAIRecoveredMessageVerified As Boolean
+    Private _metaAIRecoveryDiagnostic As String = ""
+
+    ''' <summary>Discards evidence from the previous request or conversation.</summary>
+    Private Sub ResetMetaAIRecoveryState()
+        Me._metaAIHistoryBefore = Nothing
+        Me.ResetMetaAISubmissionRecovery()
+    End Sub
+
+    Private Sub ResetMetaAISubmissionRecovery()
+        Me._metaAIHomeSubmission = False
+        Me._metaAIRecoveryPrompt = ""
+        Me._metaAIRecoveryFile = ""
+        Me._metaAIRecoveryCandidate = ""
+        Me._metaAIRecoveryCandidateStable.Reset()
+        Me._metaAIRecoverySidebarAttempted = False
+        Me._metaAIRecoveredPath = ""
+        Me._metaAIRecoveredMessageVerified = False
+        Me._metaAIRecoveryDiagnostic = ""
+    End Sub
+
+    ''' <summary>Recognizes only HTTPS Meta AI conversation URLs with an observed GUID-shaped path.</summary>
+    Friend Shared Function MetaAIConversationPath(value As String) As String
+        Dim uri As Uri = Nothing
+        If Not Uri.TryCreate(New Uri("https://www.meta.ai/"), value, uri) OrElse uri.Scheme <> Uri.UriSchemeHttps OrElse Not uri.IsDefaultPort OrElse uri.UserInfo.Length <> 0 OrElse
+            (Not String.Equals(uri.Host, "www.meta.ai", StringComparison.OrdinalIgnoreCase) AndAlso Not String.Equals(uri.Host, "meta.ai", StringComparison.OrdinalIgnoreCase)) Then Return ""
+        Dim path As String = uri.AbsolutePath.TrimEnd("/"c)
+        Dim id As Guid
+        If Not path.StartsWith("/prompt/", StringComparison.Ordinal) OrElse Not Guid.TryParseExact(path.Substring(8), "D", id) Then Return ""
+        Return "/prompt/" & id.ToString("D")
+    End Function
+
+    ''' <summary>Returns distinct conversation paths newly observed after submission.</summary>
+    Friend Shared Function NewMetaAIConversationPaths(before As IEnumerable(Of String), after As IEnumerable(Of String)) As String()
+        If before Is Nothing OrElse after Is Nothing Then Return Array.Empty(Of String)()
+        Dim known As New HashSet(Of String)(before.Select(Function(value As String) MetaAIConversationPath(value)).Where(Function(value As String) value.Length > 0), StringComparer.OrdinalIgnoreCase)
+        Return after.Select(Function(value As String) MetaAIConversationPath(value)).Where(Function(value As String) value.Length > 0 AndAlso Not known.Contains(value)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+    End Function
+
+    Private Function IsMetaAIHomePage() As Boolean
+        Return Me._settings.IsProviderUrl(Me._page.Url) AndAlso New Uri(Me._page.Url).AbsolutePath.TrimEnd("/"c).Length = 0
+    End Function
+
+    Private Async Function ReadMetaAIHistoryPathsAsync() As Task(Of String())
+        Dim hrefs As String() = Await Me._page.Locator(MetaAIHistoryLinkSelector).EvaluateAllAsync(Of String())("els => els.map(el => el.href || '')").ConfigureAwait(False)
+        Return hrefs.Select(Function(value As String) MetaAIConversationPath(value)).Where(Function(value As String) value.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(value As String) value, StringComparer.OrdinalIgnoreCase).ToArray()
+    End Function
+
+    ''' <summary>Reveals history using the configured sidebar control only when there are no mounted history links.</summary>
+    Private Async Function TryRevealMetaAIHistoryAsync(token As CancellationToken) As Task
+        If Not AppSettings.SelectorConfigured(Me._settings.SidebarMenuSelector) Then Return
+        Dim sidebar As ILocator = Me._page.Locator(Me._settings.SidebarMenuSelector).And(Me._page.Locator(":visible"))
+        If Await sidebar.CountAsync().ConfigureAwait(False) <> 1 Then Return
+        token.ThrowIfCancellationRequested()
+        If Not Me.IsMetaAIHomePage() Then Return
+        Try
+            Await sidebar.ClickAsync(New LocatorClickOptions With {.Timeout = AppSettings.Milliseconds(Me._settings.ActionTimeoutSeconds)}).ConfigureAwait(False)
+        Catch ex As PlaywrightException
+            Me._report("Meta AI history sidebar unavailable: " & ex.Message)
+        Catch ex As System.TimeoutException
+            Me._report("Meta AI history sidebar timed out: " & ex.Message)
+        End Try
+    End Function
+
+    ''' <summary>Captures a stable history baseline before attaching a file on the home page.</summary>
+    Private Async Function CaptureMetaAIHistoryAsync(token As CancellationToken) As Task
+        Me.ResetMetaAIRecoveryState()
+        If Not Me.IsMetaAIHomePage() OrElse Me._directUsers.Length <> 0 OrElse Me._directResponses.Length <> 0 Then Return
+        Dim timer As Stopwatch = Stopwatch.StartNew()
+        Dim stable As New Stopwatch()
+        Dim last As String() = Array.Empty(Of String)()
+        Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Dim sidebarAttempted As Boolean = False
+        While timer.Elapsed < TimeSpan.FromSeconds(Math.Min(5, Me._settings.NewConversationTimeoutSeconds))
+            token.ThrowIfCancellationRequested()
+            If Not Me.IsMetaAIHomePage() Then Throw New InvalidOperationException("Meta AI conversation changed while capturing history. No request was sent.")
+            Dim current As String() = Await Me.ReadMetaAIHistoryPathsAsync().ConfigureAwait(False)
+            seen.UnionWith(current)
+            If current.Length = 0 AndAlso Not sidebarAttempted Then
+                sidebarAttempted = True
+                Await Me.TryRevealMetaAIHistoryAsync(token).ConfigureAwait(False)
+            End If
+            If current.Length > 0 AndAlso current.SequenceEqual(last, StringComparer.OrdinalIgnoreCase) Then
+                If Not stable.IsRunning Then stable.Start()
+                If stable.ElapsedMilliseconds >= MetaAIHistoryStableMilliseconds Then
+                    Me._metaAIHistoryBefore = seen.ToArray()
+                    Me._report($"Meta AI history baseline captured ({seen.Count} conversation links).")
+                    Return
+                End If
+            Else
+                stable.Reset()
+            End If
+            last = current
+            Await Task.Delay(Me._settings.ConversationPollMilliseconds, token).ConfigureAwait(False)
+        End While
+        ' An empty or unstable history is not proof of an empty account; don't guess after sending.
+        Me._report("Meta AI history baseline unavailable; automatic home-page recovery will be disabled for this submission.")
+    End Function
+
+    ''' <summary>Retains the verified draft and attachment identity for post-submit recovery; does not interact with the editor.</summary>
+    Private Async Function CaptureMetaAISubmissionAsync(token As CancellationToken) As Task
+        Me.ResetMetaAISubmissionRecovery()
+        If Not Me.IsMetaAIHomePage() OrElse Me._directUsers.Length <> 0 OrElse Me._directResponses.Length <> 0 Then Return
+        Me._metaAIHomeSubmission = True
+        Me._metaAIRecoveryPrompt = If(Me._metaAIPreparedPrompt, "")
+        Me._metaAIRecoveryFile = Me._directPreparedFile
+        token.ThrowIfCancellationRequested()
+        If Me._metaAIHistoryBefore IsNot Nothing Then
+            Dim current As String() = Await Me.ReadMetaAIHistoryPathsAsync().ConfigureAwait(False)
+            Me._metaAIHistoryBefore = Me._metaAIHistoryBefore.Union(current, StringComparer.OrdinalIgnoreCase).ToArray()
+        End If
+    End Function
+
+    ''' <summary>Opens a unique new history conversation after the normal navigation grace period, without resubmitting.</summary>
+    Private Async Function TryRecoverMetaAIConversationAsync(token As CancellationToken) As Task(Of Boolean)
+        If Me._metaAIHistoryBefore Is Nothing OrElse Me._metaAIRecoveryPrompt.Length = 0 OrElse Me._metaAIRecoveryFile.Length = 0 OrElse Me._metaAIRecoveredPath.Length > 0 Then Return False
+        Dim paths As String() = Await Me.ReadMetaAIHistoryPathsAsync().ConfigureAwait(False)
+        If paths.Length = 0 AndAlso Not Me._metaAIRecoverySidebarAttempted Then
+            Me._metaAIRecoverySidebarAttempted = True
+            Await Me.TryRevealMetaAIHistoryAsync(token).ConfigureAwait(False)
+            Return False
+        End If
+        Dim candidates As String() = NewMetaAIConversationPaths(Me._metaAIHistoryBefore, paths)
+        If Not paths.Intersect(Me._metaAIHistoryBefore, StringComparer.OrdinalIgnoreCase).Any() Then
+            Me.ReportResponseProgress("Meta AI history recovery: previous history links are not mounted; waiting for a comparable snapshot", Me._metaAIRecoveryDiagnostic)
+            Me._metaAIRecoveryCandidate = ""
+            Me._metaAIRecoveryCandidateStable.Reset()
+            Return False
+        End If
+        If candidates.Length <> 1 Then
+            Me.ReportResponseProgress($"Meta AI history recovery: {candidates.Length} new conversation links; waiting for a unique candidate", Me._metaAIRecoveryDiagnostic)
+            Me._metaAIRecoveryCandidate = ""
+            Me._metaAIRecoveryCandidateStable.Reset()
+            Return False
+        End If
+        If Not String.Equals(Me._metaAIRecoveryCandidate, candidates(0), StringComparison.OrdinalIgnoreCase) Then
+            Me._metaAIRecoveryCandidate = candidates(0)
+            Me.ReportResponseProgress("Meta AI history recovery: new conversation detected; waiting for stable identity", Me._metaAIRecoveryDiagnostic)
+            Me._metaAIRecoveryCandidateStable.Restart()
+            Return False
+        End If
+        If Me._metaAIRecoveryCandidateStable.ElapsedMilliseconds < MetaAIHistoryStableMilliseconds Then Return False
+        token.ThrowIfCancellationRequested()
+        If Not Me.IsMetaAIHomePage() OrElse Await Me._page.Locator(Me._settings.UserTurnSelector).CountAsync().ConfigureAwait(False) <> 0 OrElse Await Me._page.Locator(Me._settings.ResponseSelector).CountAsync().ConfigureAwait(False) <> 0 Then Return False
+        Dim finalPaths As String() = Await Me.ReadMetaAIHistoryPathsAsync().ConfigureAwait(False)
+        Dim finalCandidates As String() = NewMetaAIConversationPaths(Me._metaAIHistoryBefore, finalPaths)
+        If Not finalPaths.Intersect(Me._metaAIHistoryBefore, StringComparer.OrdinalIgnoreCase).Any() OrElse finalCandidates.Length <> 1 OrElse Not String.Equals(finalCandidates(0), Me._metaAIRecoveryCandidate, StringComparison.OrdinalIgnoreCase) OrElse Not Me.IsMetaAIHomePage() Then Return False
+        token.ThrowIfCancellationRequested()
+        Me._metaAIRecoveredPath = finalCandidates(0)
+        Me._report("Meta AI stayed on the home page; recovering the new history conversation: " & Me._metaAIRecoveredPath)
+        Dim destination As String = New Uri(New Uri(Me._settings.HomeUrl), Me._metaAIRecoveredPath).AbsoluteUri
+        Dim link As ILocator = Me._page.Locator($"a[href='{Me._metaAIRecoveredPath}']:visible, a[href='{destination}']:visible")
+        Dim linkCount As Integer = Await link.CountAsync().ConfigureAwait(False)
+        token.ThrowIfCancellationRequested()
+        If Not Me.IsMetaAIHomePage() Then Return True
+        If linkCount = 1 Then
+            ' Prefer the site's own SPA navigation to avoid reloading an active generation.
+            Await link.ClickAsync(New LocatorClickOptions With {.Timeout = AppSettings.Milliseconds(Me._settings.ActionTimeoutSeconds)}).ConfigureAwait(False)
+        Else
+            Dim response As IResponse = Await Me._page.GotoAsync(destination, New PageGotoOptions With {.WaitUntil = WaitUntilState.DOMContentLoaded, .Timeout = AppSettings.Milliseconds(Me._settings.NewConversationTimeoutSeconds)}).ConfigureAwait(False)
+            If response IsNot Nothing AndAlso response.Status >= 400 Then Throw New InvalidOperationException($"Meta AI recovery navigation returned HTTP {response.Status}. No request was resent.")
+        End If
+        Return True
+    End Function
+
+    ''' <summary>Checks the full submitted text and original attachment name in the recovered user turn.</summary>
+    Private Async Function VerifyRecoveredMetaAIMessageAsync(key As String) As Task(Of Boolean)
+        Dim user As ILocator = Me.DirectMessageLocator(key, True)
+        If Await user.CountAsync().ConfigureAwait(False) <> 1 Then Return False
+        Dim evidence As String() = Await user.EvaluateAsync(Of String())("el => { const body = el.querySelector('[data-message-type=user] .text-response'); if (!body) return []; const files = [...body.querySelectorAll('button[data-inline-image-id] img[alt]')].map(img => img.getAttribute('alt') || ''); return [body.innerText || '', ...files]; }").ConfigureAwait(False)
+        Return MetaAIRecoveredMessageMatches(Me._metaAIRecoveryPrompt, Me._metaAIRecoveryFile, evidence)
+    End Function
+
+    ''' <summary>Compares rendered text with the original prompt, ignoring presentation-only whitespace differences.</summary>
+    Friend Shared Function MetaAIRecoveredMessageMatches(prompt As String, fileName As String, evidence As String()) As Boolean
+        If String.IsNullOrWhiteSpace(prompt) OrElse String.IsNullOrWhiteSpace(fileName) OrElse evidence Is Nothing OrElse evidence.Length <> 2 Then Return False
+        Dim expected As String = Regex.Replace(prompt, "\s+", " ", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250)).Trim()
+        Dim actual As String = Regex.Replace(If(evidence(0), ""), "\s+", " ", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250)).Trim()
+        Return String.Equals(expected, actual, StringComparison.Ordinal) AndAlso String.Equals(fileName, evidence(1), StringComparison.Ordinal)
+    End Function
+End Class

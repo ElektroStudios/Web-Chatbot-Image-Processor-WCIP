@@ -43,6 +43,7 @@ Partial Friend Class ChatbotWebClient
 
     ''' <summary>Clears the direct image workflow's conversation-local evidence.</summary>
     Private Sub ResetDirectImageState()
+        Me.ResetMetaAIRecoveryState()
         Me._directUsers = Array.Empty(Of String)()
         Me._directResponses = Array.Empty(Of String)()
         Me._directBaselineUrl = ""
@@ -181,9 +182,45 @@ Partial Friend Class ChatbotWebClient
             End If
             If scrollPending AndAlso timer.ElapsedMilliseconds >= Me._settings.PostSubmitScrollDelayMilliseconds Then scrollPending = Not Await Me.TryScrollConversationAsync(token).ConfigureAwait(False)
             Dim notice As String = ResponseClassifier.CleanResponseText(Await Me.NotificationsAsync().ConfigureAwait(False))
-            If ResponseClassifier.IsQuota(notice) Then Return New GenerationResult With {.State = JobStatus.QuotaExceeded, .Detail = notice}
+            If ResponseClassifier.IsQuota(notice) Then
+                If Me._settings.Provider = ChatProvider.MetaAI AndAlso (Me._metaAIHomeSubmission AndAlso Me.IsMetaAIHomePage() OrElse Me._metaAIRecoveredPath.Length > 0 AndAlso Not Me._metaAIRecoveredMessageVerified) Then
+                    Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Meta AI displayed a quota notice before the submitted conversation could be verified. Queue stopped; no request was resent. " & notice}
+                End If
+                Return New GenerationResult With {.State = JobStatus.QuotaExceeded, .Detail = notice}
+            End If
             Dim users As String() = Await Me.ReadDirectKeysAsync(True).ConfigureAwait(False)
             Dim responses As String() = Await Me.ReadDirectKeysAsync(False).ConfigureAwait(False)
+            If Me._settings.Provider = ChatProvider.MetaAI Then
+                If Me._metaAIHomeSubmission AndAlso Me.IsMetaAIHomePage() AndAlso users IsNot Nothing AndAlso responses IsNot Nothing AndAlso users.Length = 0 AndAlso responses.Length = 0 Then
+                    If observedUser.Length > 0 OrElse observedResponse.Length > 0 Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Meta AI returned to the home page after mounting a submitted message. Queue stopped; no request was resent."}
+                    If timer.ElapsedMilliseconds >= MetaAIRecoveryGraceMilliseconds Then
+                        If Await Me.TryRecoverMetaAIConversationAsync(token).ConfigureAwait(False) Then
+                            stable = 0
+                            scrollPending = Me._settings.AutoScrollAfterSubmit
+                        End If
+                    End If
+                    Me.ReportResponseProgress("Meta AI response monitor: waiting for submitted conversation to open", lastState)
+                    Await Task.Delay(Me._settings.ResponsePollMilliseconds, token).ConfigureAwait(False)
+                    Continue While
+                End If
+                If Me._metaAIRecoveredPath.Length > 0 Then
+                    If Not String.Equals(MetaAIConversationPath(Me._page.Url), Me._metaAIRecoveredPath, StringComparison.OrdinalIgnoreCase) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Recovered Meta AI conversation changed. Queue stopped; no request was resent."}
+                    If Not Me._metaAIRecoveredMessageVerified Then
+                        If users Is Nothing OrElse users.Length > 1 Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Recovered Meta AI conversation has ambiguous user messages. Queue stopped; no request was resent."}
+                        If users.Length = 0 Then
+                            Await Task.Delay(Me._settings.ResponsePollMilliseconds, token).ConfigureAwait(False)
+                            Continue While
+                        End If
+                        If Not Await Me.VerifyRecoveredMetaAIMessageAsync(users(0)).ConfigureAwait(False) Then
+                            Me.ReportResponseProgress("Meta AI response monitor: waiting to verify recovered user message", lastState)
+                            Await Task.Delay(Me._settings.ResponsePollMilliseconds, token).ConfigureAwait(False)
+                            Continue While
+                        End If
+                        Me._metaAIRecoveredMessageVerified = True
+                        Me._report("Meta AI conversation recovered; submitted prompt and attachment verified. No request was resent.")
+                    End If
+                End If
+            End If
             If Not DirectSequenceConsistent(Me._directUsers, users) OrElse Not DirectSequenceConsistent(Me._directResponses, responses) Then
                 Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Message identities changed or older messages are no longer mounted. Queue stopped to avoid using the wrong response."}
             End If
@@ -251,6 +288,9 @@ Partial Friend Class ChatbotWebClient
             Me.ReportResponseProgress($"{Me._settings.Definition.DisplayName} response monitor: {state}", lastState)
             Await Task.Delay(Me._settings.ResponsePollMilliseconds, token).ConfigureAwait(False)
         End While
+        If Me._settings.Provider = ChatProvider.MetaAI AndAlso (Me._metaAIRecoveredPath.Length > 0 OrElse (Me._metaAIHomeSubmission AndAlso observedUser.Length = 0)) Then
+            Return New GenerationResult With {.State = JobStatus.Failed, .Detail = $"Meta AI submission could not be resolved before the response timeout. Queue stopped; no request was resent. Last observation: {lastState}"}
+        End If
         Return New GenerationResult With {.State = JobStatus.Failed, .Detail = $"Response timed out. Last observation: {lastState}", .ResponseTimedOut = True}
     End Function
 
