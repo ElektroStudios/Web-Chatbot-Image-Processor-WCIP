@@ -25,7 +25,7 @@ winforms
   
   <h1>Web Chatbot Image Processor (WCIP)</h1>
 
-### Batch image processing through the Gemini and ChatGPT web interfaces.
+### Batch image processing through the Gemini, ChatGPT, Grok and Meta AI web interfaces.
 
 </div>
 
@@ -62,7 +62,7 @@ winforms
 
 ## 👋 Introduction
 
-**Web Chatbot Image Processor (WCIP)** is a Windows desktop application designed to automate batch AI-powered image editing through the web interfaces of **Google Gemini** and **OpenAI ChatGPT**, without requiring API keys or direct API integration.
+**Web Chatbot Image Processor (WCIP)** is a Windows desktop application designed to automate batch AI-powered image editing through the web interfaces of **Google Gemini**, **OpenAI ChatGPT**, **xAI Grok** and **Meta AI**, without requiring API keys or direct API integration.
 
 Imagine having hundreds or thousands of images that you want to transform, enhance, restore, or restyle using artificial intelligence. Normally, you would have to upload each image manually, enter your prompt, wait for the AI to generate the result, download it, and repeat the entire process for every single image.
 
@@ -75,7 +75,7 @@ For each image, WCIP automatically:
 - Uploads the original image to the selected chatbot.
 - Submits your custom prompt together with the image.
 - Waits for the AI-generated result.
-- Downloads the resulting image.
+- Downloads the resulting image when automatic downloads are enabled.
 - Records the processing outcome and maintains a persistent history.
 - Moves on to the next image in the queue.
 
@@ -109,26 +109,31 @@ _These demos may show an earlier version of the application._
 
 ## 🤖 Features
 
-- Batch image processing with a configurable prompt and separate Gemini and ChatGPT modes.
+- Batch AI-powered image editing with a configurable prompt and selectable Gemini, ChatGPT, Grok and Meta AI providers.
 - Persistent Chrome profiles, settings and processing history for each provider.
-- Grok and Meta AI modes with initial automatic image processing, manual sign-in and Playwright selector recording.
-- Optional folder scanning, subdirectory support and cancellable processing.
+- Browser-based sign-in and automated image processing through all four supported providers.
+- Configurable requests per conversation, response timeouts and retry limits for recognized temporary failures.
+- Optional follow-up prompts and image reattachment.
+- Automatic recovery of newly created Meta AI conversations that remain in the sidebar instead of opening in the main view.
+- Automatic folder scanning when starting the queue, optional manual scanning, subdirectory support and cancellable processing.
 - Automatic downloads and optional archival of successfully processed originals.
 - History review with sorting, selection, bulk status updates and database reset with backup.
-- Dark Windows Forms interface with image previews, activity log and configurable web selectors.
+- Dark Windows Forms interface with image previews, activity log and configurable web selectors supporting English and Spanish.
+- Built-in Playwright Codegen access to inspect and recalibrate web interactions.
 
 ## ⚠️ Limitations
 
 - Requires access to the selected chatbot through Google Chrome. Account limits, content decisions and service restrictions still apply.
 - Changes to the chatbot websites may require updating selectors in Settings.
-- Grok and Meta AI share a direct-image workflow with provider-specific selectors. Their initial implementation requires live browser validation. If message identity, attachment readiness or download controls become ambiguous, the queue stops instead of selecting an arbitrary response. Use Codegen to recalibrate selectors when needed.
+- Provider interfaces and behavior differ and may change independently. Grok and Meta AI support automated processing, but their newer integrations may require additional selector calibration and live browser validation.
+- If message identity, attachment readiness or download controls cannot be verified, processing may stop rather than select an unrelated response. Use the built-in Codegen button or Chrome DevTools to inspect changed controls.
 - Image availability, generation quality and output resolution depend on the selected service.
 
 ## 📝 Requirements
 
 - Microsoft Windows 10 or 11 (x64).
 - [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0).
-- [Google Chrome](https://www.google.com/chrome/) and access to [Gemini](https://gemini.google.com/app) or [ChatGPT](https://chatgpt.com/).
+- [Google Chrome](https://www.google.com/chrome/) and access to at least one supported service: [Google Gemini](https://gemini.google.com/app), [OpenAI ChatGPT](https://chatgpt.com/), [xAI Grok](https://grok.com/) or [Meta AI](https://www.meta.ai/).
 
 ## 🚀 Getting Started
 
@@ -138,6 +143,9 @@ _These demos may show an earlier version of the application._
    <br> 
    If you downloaded the `.exe` file, run it and follow the installation wizard.
 4. Run the executable file to launch the application.
+5. Select your preferred provider using **Change mode**. If necessary, use **Sign in (normal Chrome)**, sign in, and close that browser before starting automation.
+6. Select the source image folder, configure your prompt and enable automatic downloads if desired. Configure the destination folder before enabling the option to move processed originals.
+7. Click **Start queue**. Review the activity log and persistent history to track the results.
 
 ## 🔄 Change Log
 

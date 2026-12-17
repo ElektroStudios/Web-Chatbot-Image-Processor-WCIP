@@ -101,6 +101,23 @@ Friend Module ResponseClassifier
         Return HasPattern(value, LanguageModelFailurePatterns)
     End Function
 
+    ''' <summary>Text patterns that identify complete attachment failure diagnostics offering to regenerate the image.</summary>
+    Private ReadOnly AttachmentFailurePatterns As String() = {
+        "\A\s*(?:lo siento\s*[,.:!]\s*)?" &
+        "no\s+(?:he podido|pude|hemos podido|pudimos)\s+(?:adjuntar|anexar)\s+(?:la|esta|esa|tu)\s+imagen\s*[.!]\s*" &
+        "¿?\s*(?:quieres|deseas|te gustar[ií]a)\s+que\s+(?:(?:la\s+)?vuelva\s+a\s+generar(?:la)?|(?:la\s+)?genere\s+de\s+nuevo|genere\s+(?:la|esta|esa|tu)\s+imagen\s+de\s+nuevo)\s*\?\s*\z",
+        "\A\s*(?:(?:I(?:'m| am)\s+)?sorry\s*[,.:!]\s*)?" &
+        "I\s+(?:could(?:n't| not)|(?:was|have been)\s+unable\s+to|(?:was not|wasn't|have not been|haven't been)\s+able\s+to|failed\s+to)\s+attach\s+(?:the|this|that|your)\s+image\s*[.!]\s*" &
+        "(?:would\s+you\s+like|do\s+you\s+want)\s+me\s+to\s+(?:regenerate\s+(?:it|the\s+image)|generate\s+(?:it|the\s+image)\s+again)\s*\?\s*\z"
+    }
+
+    ''' <summary>Identifies a reported attachment failure without matching broader refusals or ordinary explanations.</summary>
+    ''' <param name="value">The assistant response to classify.</param>
+    ''' <returns>True only for a complete recognized attachment failure diagnostic.</returns>
+    Friend Function IsAttachmentFailure(value As String) As Boolean
+        Return HasPattern(value, AttachmentFailurePatterns)
+    End Function
+
     ''' <summary>Text patterns that identify temporary or generic generation errors.</summary>
     Private ReadOnly ErrorPatterns As String() = {
         "\b(?:error|errors|exception|exceptions)\b",
@@ -119,7 +136,7 @@ Friend Module ResponseClassifier
     ''' <returns>True if the text matches a temporary-error pattern; otherwise, False.</returns>
     Public Function IsTemporaryError(value As String) As Boolean
         If IsQuota(value) Then Return False
-        If IsContentAccessFailure(value) OrElse IsLanguageModelFailure(value) Then Return True
+        If IsContentAccessFailure(value) OrElse IsLanguageModelFailure(value) OrElse IsAttachmentFailure(value) Then Return True
         Return Not IsRefusal(value) AndAlso HasPattern(value, ErrorPatterns)
     End Function
     ''' <summary>Checks whether the supplied text matches any of the specified classification patterns.</summary>
@@ -195,6 +212,6 @@ Friend Module ResponseClassifier
     ''' <param name="value">The response or notification text to inspect.</param>
     ''' <returns>True if a recognized refusal pattern matches; otherwise, False.</returns>
     Public Function IsRefusal(value As String) As Boolean
-        Return Not IsContentAccessFailure(value) AndAlso Not IsLanguageModelFailure(value) AndAlso (IsContentUnavailable(value) OrElse HasPattern(value, ExplicitRefusalPatterns) OrElse HasPattern(value, RefusalPatterns))
+        Return Not IsContentAccessFailure(value) AndAlso Not IsLanguageModelFailure(value) AndAlso Not IsAttachmentFailure(value) AndAlso (IsContentUnavailable(value) OrElse HasPattern(value, ExplicitRefusalPatterns) OrElse HasPattern(value, RefusalPatterns))
     End Function
 End Module
