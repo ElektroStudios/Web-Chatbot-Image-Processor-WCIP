@@ -196,7 +196,7 @@ Partial Public Class MainForm
             Else
                 Me._historyDisplayedOriginal = If(rendered.Original Is Nothing, "", rendered.OriginalPath)
                 Me._historyDisplayedGenerated = If(rendered.Generated Is Nothing, "", rendered.GeneratedPath)
-                Me._historyPreview.ReplaceImages(If(rendered.Original Is Nothing, Nothing, rendered.Original.Bitmap), If(rendered.Generated Is Nothing, Nothing, rendered.Generated.Bitmap))
+                Me._historyPreview.ReplaceImages(rendered.Original?.Bitmap, rendered.Generated?.Bitmap)
                 If rendered.Original IsNot Nothing Then rendered.Original.Bitmap = Nothing
                 If rendered.Generated IsNot Nothing Then rendered.Generated.Bitmap = Nothing
                 Me._historyPreviewError = False

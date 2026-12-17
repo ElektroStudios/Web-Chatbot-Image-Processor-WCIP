@@ -885,7 +885,7 @@ Partial Friend Class ChatbotWebClient
     ''' <param name="value">The prompt or rendered editor text.</param>
     ''' <returns>The comparable text, preserving internal line breaks and blank lines.</returns>
     Private Shared Function NormalizeMetaAIPrompt(value As String) As String
-        Return value.Replace(vbCrLf, vbLf).Replace(vbCr, vbLf).Replace(ChrW(&HA0), " "c).Trim()
+        Return value.Replace(vbCrLf, vbLf, StringComparison.Ordinal).Replace(vbCr, vbLf, StringComparison.Ordinal).Replace(ChrW(&HA0), " "c).Trim()
     End Function
 
     ''' <summary>Inserts a multiline Meta AI prompt without replacing inline attachments.</summary>
@@ -898,7 +898,7 @@ Partial Friend Class ChatbotWebClient
     Private Async Function InsertMetaAIPromptAsync(editor As ILocator, prompt As String, token As CancellationToken) As Task
         Me._metaAIPreparedPrompt = Nothing
         Me._metaAIInitialEditorText = NormalizeMetaAIPrompt(Await editor.EvaluateAsync(Of String)("el => el.innerText || ''").ConfigureAwait(False))
-        Dim lines As String() = prompt.Replace(vbCrLf, vbLf).Replace(vbCr, vbLf).Split(ChrW(10))
+        Dim lines As String() = prompt.Replace(vbCrLf, vbLf, StringComparison.Ordinal).Replace(vbCr, vbLf, StringComparison.Ordinal).Split(ChrW(10))
         Me._report($"Inserting Meta AI prompt ({DisplayFormatting.Number(lines.Length)} lines; {DisplayFormatting.Number(prompt.Length)} characters) without replacing composer contents.")
         Dim timeout As Single = AppSettings.Milliseconds(Me._settings.ActionTimeoutSeconds)
         Await editor.PressAsync("Control+End", New LocatorPressOptions With {.Timeout = timeout}).ConfigureAwait(False)
