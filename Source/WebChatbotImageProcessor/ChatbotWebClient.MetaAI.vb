@@ -74,6 +74,8 @@ Partial Friend Class ChatbotWebClient
     End Function
 
     ''' <summary>Dismisses only Meta AI's responsive modal sidebar, leaving the ordinary desktop sidebar untouched.</summary>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function CloseMetaAIMobileSidebarAsync(token As CancellationToken) As Task
         token.ThrowIfCancellationRequested()
         If Not Me._settings.IsProviderUrl(Me._page.Url) Then Throw New InvalidOperationException("The browser left Meta AI while checking the mobile sidebar.")
@@ -126,6 +128,8 @@ Partial Friend Class ChatbotWebClient
     End Function
 
     ''' <summary>Reads history without discarding the captured links when the mobile drawer is dismissed.</summary>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function CaptureMetaAIHistoryCoreAsync(token As CancellationToken) As Task
         Me.ResetMetaAIRecoveryState()
         If Not Me.IsMetaAIHomePage() OrElse Me._directUsers.Length <> 0 OrElse Me._directResponses.Length <> 0 Then Return
@@ -175,6 +179,8 @@ Partial Friend Class ChatbotWebClient
     End Function
 
     ''' <summary>Opens a unique new history conversation after the normal navigation grace period, without resubmitting.</summary>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function TryRecoverMetaAIConversationAsync(token As CancellationToken) As Task(Of Boolean)
         If Me._metaAIHistoryBefore Is Nothing OrElse Me._metaAIRecoveryPrompt.Length = 0 OrElse Me._metaAIRecoveryFile.Length = 0 OrElse Me._metaAIRecoveredPath.Length > 0 Then Return False
         Dim paths As String() = Await Me.ReadMetaAIHistoryPathsAsync().ConfigureAwait(False)

@@ -57,6 +57,8 @@ Friend NotInheritable Class ProviderDefinition
     ''' <param name="workflow">The implemented browser workflow.</param>
     ''' <param name="alternateHost">An optional exact alternate HTTPS host.</param>
     ''' <param name="directImage">The optional direct image DOM contract.</param>
+    '''
+    ''' <exception cref="ArgumentNullException"></exception>
     Public Sub New(id As ChatProvider, displayName As String, homeUrl As String, directoryName As String,
                    outputDirectoryName As String, workflow As ProviderWorkflow, Optional alternateHost As String = "", Optional directImage As DirectImageProfile = Nothing)
         If workflow = ProviderWorkflow.DirectImage AndAlso directImage Is Nothing Then Throw New ArgumentNullException(NameOf(directImage))

@@ -625,6 +625,8 @@ Partial Friend Class ChatbotWebClient
     ''' <param name="sourcePath">The original image path used to derive the download name.</param>
     ''' <param name="token">The cancellation token for the operation.</param>
     ''' <returns>The first successfully saved image path.</returns>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function DownloadChatGPTAsync(response As ILocator, sourcePath As String, token As CancellationToken) As Task(Of String)
         Dim imageCount As Integer = Math.Max(Me._chatGPTExpectedDownloadCount, Await response.Locator(Me._settings.GeneratedImageSelector).CountAsync().ConfigureAwait(False))
         Dim dialog As ILocator = Me._page.Locator(Me._settings.DownloadDialogSelector).And(Me._page.Locator(":visible"))

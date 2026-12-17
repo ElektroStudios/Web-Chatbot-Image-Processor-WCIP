@@ -893,6 +893,8 @@ Partial Friend Class ChatbotWebClient
     ''' <param name="prompt">The complete prompt text.</param>
     ''' <param name="token">The cancellation token for the operation.</param>
     ''' <returns>A task representing the preparation operation.</returns>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function InsertMetaAIPromptAsync(editor As ILocator, prompt As String, token As CancellationToken) As Task
         Me._metaAIPreparedPrompt = Nothing
         Me._metaAIInitialEditorText = NormalizeMetaAIPrompt(Await editor.EvaluateAsync(Of String)("el => el.innerText || ''").ConfigureAwait(False))
@@ -928,6 +930,8 @@ Partial Friend Class ChatbotWebClient
     ''' <summary>Verifies the full prepared prompt before allowing Meta AI to submit it.</summary>
     ''' <param name="token">The cancellation token for the operation.</param>
     ''' <returns>A task representing the verification operation.</returns>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function VerifyMetaAIPromptAsync(token As CancellationToken) As Task
         If Me._metaAIPreparedPrompt Is Nothing Then Throw New InvalidOperationException("No verified Meta AI prompt. No Send click was attempted.")
         Dim editor As ILocator = Await Me.UniqueAsync(Me._page.Locator(Me._settings.EditorSelector), "Meta AI prompt editor").ConfigureAwait(False)

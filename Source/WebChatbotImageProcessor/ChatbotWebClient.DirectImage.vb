@@ -79,7 +79,7 @@ Partial Friend Class ChatbotWebClient
         Dim locator As ILocator = Me._page.Locator(If(user, Me._settings.UserTurnSelector, Me._settings.ResponseSelector))
         Dim attribute As String = If(user, profile.UserKeyAttribute, profile.ResponseKeyAttribute)
         Dim keys As String() = Await locator.EvaluateAllAsync(Of String())("(els, attr) => els.map(el => el.getAttribute(attr) || '')", attribute).ConfigureAwait(False)
-        If keys.Any(Function(key As String) Not Regex.IsMatch(key, "\A[A-Za-z0-9_-]+\z", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250))) OrElse keys.Distinct(StringComparer.Ordinal).Count() <> keys.Length Then Return Nothing
+        If Array.Exists(keys, Function(key As String) Not Regex.IsMatch(key, "\A[A-Za-z0-9_-]+\z", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250))) OrElse keys.Distinct(StringComparer.Ordinal).Count() <> keys.Length Then Return Nothing
         Return keys
     End Function
 
@@ -95,6 +95,8 @@ Partial Friend Class ChatbotWebClient
     ''' <summary>Captures the mounted messages while checking continuity with the last completed turn.</summary>
     ''' <param name="user">True to capture user messages; otherwise capture assistant messages.</param>
     ''' <returns>The number of confirmed messages.</returns>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function CaptureDirectCountAsync(user As Boolean) As Task(Of Integer)
         If Not Me._settings.IsProviderUrl(Me._page.Url) Then Throw New InvalidOperationException("The active page is not the selected chatbot.")
         Dim keys As String() = Await Me.ReadDirectKeysAsync(user).ConfigureAwait(False)
@@ -109,6 +111,8 @@ Partial Friend Class ChatbotWebClient
     ''' <param name="fileName">The expected source file name.</param>
     ''' <param name="requireSend">Whether an enabled send control is also required.</param>
     ''' <returns>A diagnostic state for attachment readiness.</returns>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function DirectAttachmentReadinessAsync(preview As ILocator, fileName As String, requireSend As Boolean) As Task(Of String)
         Dim visible As ILocator = preview.And(Me._page.Locator(":visible"))
         Dim count As Integer = Await visible.CountAsync().ConfigureAwait(False)
@@ -130,6 +134,8 @@ Partial Friend Class ChatbotWebClient
     ''' <param name="textOnly">Whether this is an unattached follow-up message.</param>
     ''' <param name="token">The operation cancellation token.</param>
     ''' <returns>A task representing the validation operation.</returns>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function ValidateDirectSubmissionAsync(textOnly As Boolean, token As CancellationToken) As Task
         If Not String.Equals(Me._directBaselineUrl, Me._page.Url, StringComparison.Ordinal) Then Throw New InvalidOperationException("Conversation URL changed during preparation. No request was sent.")
         Dim users As String() = Await Me.ReadDirectKeysAsync(True).ConfigureAwait(False)
@@ -161,6 +167,8 @@ Partial Friend Class ChatbotWebClient
     ''' <param name="previousUsers">The user count before submission.</param>
     ''' <param name="token">The operation cancellation token.</param>
     ''' <returns>The classified response and its identity-scoped locator.</returns>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function WaitForDirectResultAsync(previousResponses As Integer, previousUsers As Integer, token As CancellationToken) As Task(Of GenerationResult)
         If previousResponses <> Me._directResponses.Length OrElse previousUsers <> Me._directUsers.Length Then Throw New InvalidOperationException("Direct response baseline does not match the submission.")
         Me._directDownloadKey = ""
@@ -232,12 +240,12 @@ Partial Friend Class ChatbotWebClient
                 Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Message identities changed or older messages are no longer mounted. Queue stopped to avoid using the wrong response."}
             End If
             If users.Length = previousUsers + 1 Then
-                If observedUser.Length > 0 AndAlso Not String.Equals(observedUser, users.Last(), StringComparison.Ordinal) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "The new user message identity changed. Queue stopped."}
-                observedUser = users.Last()
+                If observedUser.Length > 0 AndAlso Not String.Equals(observedUser, users(users.Length - 1), StringComparison.Ordinal) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "The new user message identity changed. Queue stopped."}
+                observedUser = users(users.Length - 1)
             End If
             If responses.Length = previousResponses + 1 Then
-                If observedResponse.Length > 0 AndAlso Not String.Equals(observedResponse, responses.Last(), StringComparison.Ordinal) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "The new assistant response identity changed. Queue stopped."}
-                observedResponse = responses.Last()
+                If observedResponse.Length > 0 AndAlso Not String.Equals(observedResponse, responses(responses.Length - 1), StringComparison.Ordinal) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "The new assistant response identity changed. Queue stopped."}
+                observedResponse = responses(responses.Length - 1)
             End If
             Dim state As String = "waiting for new user and assistant messages"
             If users.Length = previousUsers + 1 AndAlso responses.Length = previousResponses + 1 Then
@@ -253,7 +261,7 @@ Partial Friend Class ChatbotWebClient
                     Dim downloads As Integer = Await latest.Locator(Me._settings.DownloadSelector).CountAsync().ConfigureAwait(False)
                     Dim body As IReadOnlyList(Of String) = Await latest.Locator(Me._settings.Definition.DirectImage.BodySelector).AllInnerTextsAsync().ConfigureAwait(False)
                     Dim text As String = ResponseClassifier.CleanResponseText(String.Join(Environment.NewLine, body))
-                    Dim currentSignature As String = String.Join("|", sources.Concat(New String() {downloads.ToString(CultureInfo.InvariantCulture), text}))
+                    Dim currentSignature As String = String.Join("|"c, sources.Concat(New String() {downloads.ToString(CultureInfo.InvariantCulture), text}))
                     stable = If(String.Equals(signature, currentSignature, StringComparison.Ordinal), stable + 1, 1)
                     signature = currentSignature
                     state = $"completed response; images={DisplayFormatting.Number(sources.Length)}; download controls={DisplayFormatting.Number(downloads)}"
@@ -305,6 +313,8 @@ Partial Friend Class ChatbotWebClient
     ''' <param name="sourcePath">The original image path used to name the download.</param>
     ''' <param name="token">The operation cancellation token.</param>
     ''' <returns>The saved image path.</returns>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function DownloadDirectImageAsync(sourcePath As String, token As CancellationToken) As Task(Of String)
         If Me._directDownloadKey.Length = 0 OrElse Not Me._settings.IsProviderUrl(Me._page.Url) Then Throw New InvalidOperationException("No confirmed response is available for download.")
         Dim users As String() = Await Me.ReadDirectKeysAsync(True).ConfigureAwait(False)

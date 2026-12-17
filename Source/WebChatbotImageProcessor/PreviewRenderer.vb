@@ -80,6 +80,8 @@ Friend NotInheritable Class PreviewRenderer
     End Function
 
     ''' <summary>Decodes WebP independently of installed Windows image codecs and preserves the original file.</summary>
+    '''
+    ''' <exception cref="IOException"></exception>
     Private Shared Function LoadWebP(stream As Stream, bounds As Size, token As CancellationToken) As PreviewFrame
         token.ThrowIfCancellationRequested()
         Using decoded As SKBitmap = SKBitmap.Decode(stream)
