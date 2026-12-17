@@ -91,8 +91,10 @@ Public NotInheritable Class HistorySelectionTests
                                    Dim requiredRight As Integer = child.Right + child.Margin.Right
                                    Dim details As String = $"{child.Name}: right={requiredRight}; client={clientRight}; display={displayRight}; form={form.Width}; minimum={form.MinimumSize.Width}; screen={workWidth}."
                                    If requiredRight > clientRight Then
-                                       ' WinForms cannot enforce a minimum larger than the monitor's working area.
-                                       Xunit.Assert.True(form.MinimumSize.Width >= workWidth, "Toolbar exceeds the client width despite available screen space. " & details)
+                                       ' Compare the required outer window width, not the clamped MinimumSize,
+                                       ' with the working area. WinForms can reserve two pixels when clamping.
+                                       Dim requiredWindowWidth As Integer = form.Width + requiredRight - clientRight
+                                       Xunit.Assert.True(requiredWindowWidth > workWidth - 2, $"Toolbar exceeds the client width despite available screen space (required window width={requiredWindowWidth}). " & details)
                                        Xunit.Assert.True(form.displayActions.AutoScroll AndAlso form.displayActions.HorizontalScroll.Visible, "Toolbar overflow is not horizontally scrollable. " & details)
                                    End If
                                    Xunit.Assert.True(requiredRight <= displayRight, "Toolbar control exceeds the scrollable layout width. " & details)
