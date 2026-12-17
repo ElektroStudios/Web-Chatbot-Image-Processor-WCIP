@@ -42,6 +42,8 @@ Partial Public Class MainForm
     Friend WithEvents _manualFollowUpDraft As DarkTextBox
     ''' <summary>Controls whether generated images are downloaded automatically.</summary>
     Friend WithEvents _autoDownload As DarkCheckBox
+    ''' <summary>Controls whether Windows automatic sleep is prevented during queue processing.</summary>
+    Friend WithEvents _preventSystemSleep As DarkCheckBox
     ''' <summary>Edits the destination directory for moved source images.</summary>
     Friend WithEvents _processed As DarkTextBox
     ''' <summary>Opens a folder picker for the processed originals directory.</summary>
@@ -385,6 +387,11 @@ Partial Public Class MainForm
         Me._autoDownload.Text = "Automatically download generated AI images"
         Me._autoDownload.AutoSize = True
         Me._autoDownload.Name = "_autoDownload"
+        Me._preventSystemSleep = New DarkCheckBox()
+        Me._preventSystemSleep.Text = "Prevent system sleep"
+        Me._preventSystemSleep.AutoSize = True
+        Me._preventSystemSleep.Anchor = AnchorStyles.Left
+        Me._preventSystemSleep.Name = "_preventSystemSleep"
         Me._processed = New DarkTextBox()
         Me._processed.MaxLength = 0
         Me._processed.Anchor = AnchorStyles.Left Or AnchorStyles.Right
@@ -999,7 +1006,7 @@ Partial Public Class MainForm
         Me._rootLayout.Controls.Add(Me.browserActions, 0, 1)
         Me._autoDownload.Anchor = AnchorStyles.Left
         Me._providerGroup.Controls.AddRange(New Control() {Me._providerIcon, Me._providerButton})
-        Me.displayActions.Controls.AddRange(New Control() {Me._providerGroup, Me._autoDownload, Me._toggleSetup, Me._toggleLog})
+        Me.displayActions.Controls.AddRange(New Control() {Me._providerGroup, Me._autoDownload, Me._preventSystemSleep, Me._toggleSetup, Me._toggleLog})
         Me._rootLayout.Controls.Add(Me.displayActions, 0, 2)
         Me._rootLayout.Controls.Add(Me.tabs, 0, 3)
         Me._rootLayout.Controls.Add(Me._status, 0, 4)
@@ -1115,8 +1122,9 @@ Partial Public Class MainForm
         Me._providerIcon.TabIndex = 0
         Me._providerButton.TabIndex = 1
         Me._autoDownload.TabIndex = 1
-        Me._toggleSetup.TabIndex = 2
-        Me._toggleLog.TabIndex = 3
+        Me._preventSystemSleep.TabIndex = 2
+        Me._toggleSetup.TabIndex = 3
+        Me._toggleLog.TabIndex = 4
         Me.queueTab.TabIndex = 0
         Me.historyTab.TabIndex = 1
         Me.settingsTab.TabIndex = 2

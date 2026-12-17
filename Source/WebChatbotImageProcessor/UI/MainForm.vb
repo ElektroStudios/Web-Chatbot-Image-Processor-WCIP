@@ -171,6 +171,7 @@ Partial Public Class MainForm
         Me._includeSubdirectories.Checked = Me._settings.IncludeSubdirectories
         Me.UpdateMoveControls()
         Me._autoDownload.Checked = Me._settings.AutoDownload
+        Me._preventSystemSleep.Checked = Me._settings.PreventSystemSleep
         Me._settings.MaxImagesPerConversation = Math.Clamp(Me._settings.MaxImagesPerConversation, 1, 100)
         Me.ClearSettingsSelectionMemory()
         Me._properties.SelectedObject = Me._settings
@@ -260,6 +261,7 @@ Partial Public Class MainForm
         help.SetToolTip(Me._closeChrome, "Close the Chrome session used by WCIP.")
         help.SetToolTip(Me._codegen, "Open Playwright Codegen and its instructions to inspect chatbot controls.")
         help.SetToolTip(Me._scan, "Discover images and refresh history without starting the browser queue. Start queue scans automatically.")
+        help.SetToolTip(Me._preventSystemSleep, "Keep Windows awake while the queue is active, including quota waits. The display can still turn off. Does not block manual sleep or shutdown.")
         help.SetToolTip(Me._start, "Scan the current source folder and process pending images. No separate scan is required.")
         help.SetToolTip(Me._stop, "Cancel the current scan or stop queue processing safely.")
         help.SetToolTip(Me._requeue, "Return the selected history entries to the pending queue.")
@@ -375,6 +377,7 @@ Partial Public Class MainForm
         Me._settings.MoveOriginals = Me._moveOriginals.Checked
         Me._settings.IncludeSubdirectories = Me._includeSubdirectories.Checked
         Me._settings.AutoDownload = Me._autoDownload.Checked
+        Me._settings.PreventSystemSleep = Me._preventSystemSleep.Checked
         Me._settings.NormalizeSelectors()
         Me._settings.ValidateTiming()
         Me._previewTimer.Interval = Me._settings.PreviewDebounceMilliseconds
@@ -458,7 +461,11 @@ Partial Public Class MainForm
     ''' <returns>A task that represents completion of the asynchronous operation.</returns>
     Private Async Function ExecuteAsync(action As Func(Of CancellationToken, Task), cts As CancellationTokenSource, showErrorDialog As Boolean) As Task
         Try
-            Await action(cts.Token).ConfigureAwait(True)
+            If Me._queueActive AndAlso Me._preventSystemSleep.Checked Then
+                Await QueueSleepPrevention.RunAsync(action, cts.Token, AddressOf Me.Log).ConfigureAwait(True)
+            Else
+                Await action(cts.Token).ConfigureAwait(True)
+            End If
         Catch ex As OperationCanceledException
             Me.Log("Operation cancelled.")
             Me._status.Text = If(Me._scanActive, "Scan cancelled.", "Stopped. Unfinished files can be retried when you start the queue again.")
@@ -491,7 +498,7 @@ Partial Public Class MainForm
     ''' <param name="value">True while an exclusive operation is active; False when it has finished.</param>
     Friend Sub SetBusy(value As Boolean)
         Me._active = value
-        For Each ctl As Control In New Control() {Me._providerButton, Me._start, Me._signIn, Me._chrome, Me._codegen, Me._scan, Me._source, Me._output, Me._processed, Me._processedBrowse, Me._moveOriginals, Me._prompt, Me._autoDownload, Me._properties, Me._sourceBrowse, Me._includeSubdirectories, Me._outputBrowse, Me._chromePath, Me._chromeBrowse, Me._saveSettings, Me._resetSettings, Me._resetHistory}
+        For Each ctl As Control In New Control() {Me._providerButton, Me._start, Me._signIn, Me._chrome, Me._codegen, Me._scan, Me._source, Me._output, Me._processed, Me._processedBrowse, Me._moveOriginals, Me._prompt, Me._autoDownload, Me._preventSystemSleep, Me._properties, Me._sourceBrowse, Me._includeSubdirectories, Me._outputBrowse, Me._chromePath, Me._chromeBrowse, Me._saveSettings, Me._resetSettings, Me._resetHistory}
             ctl.Enabled = Not value
         Next
         Me.UpdateFollowUpDraftControls()

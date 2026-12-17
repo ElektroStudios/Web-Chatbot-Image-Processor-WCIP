@@ -16,6 +16,7 @@ These options are configured on the **Processing** tab rather than in the proper
 | Chrome executable | Configured path; Chrome discovery checks supported installations if the configured path cannot be resolved. |
 | Prompt template | User-defined text for the image request. |
 | Automatically download generated AI images | Off; save the confirmed result when enabled. |
+| Prevent system sleep | Off; request that Windows prevent idle sleep while the queue runs, including quota waits. Does not keep the display on or prevent manual shutdown. |
 | Move source images after successful download | Off; select an archive destination before enabling it. |
 | Rejection follow-up | Off; an optional single follow-up after an eligible rejection. |
 | Reattach the original image to the follow-up message | Off; controls whether the optional follow-up includes the original file. |

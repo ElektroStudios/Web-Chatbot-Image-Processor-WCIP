@@ -11,6 +11,7 @@
 | Output folder / Open downloads | Select and open the destination for generated images. |
 | Prompt template | Enter the instructions submitted with each source image. |
 | Automatically download generated AI images | Save a verified generated image to disk. |
+| Prevent system sleep | Keep Windows awake while the queue is active, including quota waits. |
 | Move source images after successful download | Archive eligible originals after their output has been saved successfully. |
 | Scan folder | Discover images without submitting requests. |
 | Start queue / Stop | Start batch processing or request cancellation. |
@@ -22,6 +23,8 @@ You can drag a single folder onto a directory field or a single Chrome executabl
 ## Processing workflow
 
 WCIP scans the source folder and compares discovered paths and content fingerprints with the provider's persistent history. It submits pending requests in sequence, verifies the corresponding response, and optionally downloads the result. A new conversation is opened when the configured image request limit is reached.
+
+Enable **Prevent system sleep** before starting an unattended queue if you want to avoid automatic Windows sleep. The display may still turn off. The request is released when the queue ends or stops; it does not block manual sleep, shutdown, restart or enforced power events.
 
 Keep the browser available during processing. Avoid manual edits, navigation or simultaneous submissions in the automated session: they can invalidate the association between the original image, its message and the generated result.
 

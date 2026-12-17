@@ -112,6 +112,9 @@ Partial Public Class AppSettings
     ''' <summary>Gets or sets whether generated images are downloaded automatically.</summary>
     <Browsable(False)>
     Public Property AutoDownload As Boolean = False
+    ''' <summary>Gets or sets whether Windows automatic sleep is prevented while the queue is active.</summary>
+    <Browsable(False)>
+    Public Property PreventSystemSleep As Boolean = False
     ''' <summary>Gets or sets whether the conversation is scrolled to its end after a submitted prompt.</summary>
     <Category("Browser"), Description("Scroll the conversation to the bottom after submitting a prompt, without activating Chrome or sending keyboard input."), DisplayName("Auto-scroll after submission"), DefaultValue(True)>
     Public Property AutoScrollAfterSubmit As Boolean = True
