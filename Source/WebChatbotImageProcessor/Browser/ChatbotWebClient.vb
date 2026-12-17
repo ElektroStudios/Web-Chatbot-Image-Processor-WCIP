@@ -270,8 +270,8 @@ Partial Friend Class ChatbotWebClient
             Throw New InvalidOperationException("Could not open Chrome. Check the executable path and close windows using this profile. See Activity Log for technical details.", ex)
         End Try
         token.ThrowIfCancellationRequested()
-        Await Me.ReportExtensionFlagsAsync().ConfigureAwait(False)
-        token.ThrowIfCancellationRequested()
+        'Await Me.ReportExtensionFlagsAsync().ConfigureAwait(False)
+        ' token.ThrowIfCancellationRequested()
         Await Me.CheckVerificationAsync().ConfigureAwait(False)
         token.ThrowIfCancellationRequested()
     End Function
@@ -295,42 +295,51 @@ Partial Friend Class ChatbotWebClient
         End Try
     End Function
 
-    ''' <summary>Inspects the Chrome launch arguments and reports the status of extension-disabling flags.</summary>
-    ''' <returns>A task that represents completion of the asynchronous operation.</returns>
-    Private Async Function ReportExtensionFlagsAsync() As Task
-        Dim session As ICDPSession = Nothing
-        Try
-            session = Await Me._context.NewCDPSessionAsync(Me._page).ConfigureAwait(False)
-            Dim options As New CDPSessionSendOptions With {.Timeout = AppSettings.Milliseconds(Me._settings.WindowCheckTimeoutSeconds)}
-            Dim result As JsonElement? = Await session.SendAsync("Browser.getBrowserCommandLine", options:=options).ConfigureAwait(False)
-            If result.HasValue Then
-                Dim arguments As JsonElement
-                If result.Value.TryGetProperty("arguments", arguments) AndAlso arguments.ValueKind = JsonValueKind.Array Then
-                    Dim blocked As Boolean = False
-                    For Each argument As JsonElement In arguments.EnumerateArray()
-                        If argument.ValueKind <> JsonValueKind.String Then Continue For
-                        Dim value As String = argument.GetString()
-                        If String.Equals(value, "--disable-extensions", StringComparison.OrdinalIgnoreCase) OrElse
-                           String.Equals(value, "--disable-component-extensions-with-background-pages", StringComparison.OrdinalIgnoreCase) OrElse
-                           value.StartsWith("--disable-extensions-except=", StringComparison.OrdinalIgnoreCase) Then
-                            blocked = True
-                            Me._report("WARNING: Chrome reports an extension-restricting startup argument: " & value.Split("="c)(0))
-                        End If
-                    Next
-                    If Not blocked Then Me._report("Chrome reports no extension-disabling startup switches of the types checked. Check chrome://extensions for actual status.")
-                End If
-            End If
-        Catch ex As Exception
-            Me._report("WARNING: Could not verify Chrome extension startup arguments. Check chrome://version in the browser.")
-        End Try
-        If session IsNot Nothing Then
-            Try
-                Await session.DetachAsync().ConfigureAwait(False)
-            Catch ex As Exception
-                ' The browser can close before detaching.
-            End Try
-        End If
-    End Function
+    ' NOTE:
+    ' This diagnostic method is intentionally disabled because Chrome may
+    ' reject the CDP command-line inspection, producing unnecessary warnings
+    ' during normal browser startup.
+    '
+    ' It is retained for future troubleshooting of extension-related issues.
+    ' Disabling this diagnostic does not affect browser launch arguments,
+    ' extension availability, persistent profiles, or browser automation.
+
+    '''' <summary>Inspects the Chrome launch arguments and reports the status of extension-disabling flags.</summary>
+    '''' <returns>A task that represents completion of the asynchronous operation.</returns>
+    'Private Async Function ReportExtensionFlagsAsync() As Task
+    '    Dim session As ICDPSession = Nothing
+    '    Try
+    '        session = Await Me._context.NewCDPSessionAsync(Me._page).ConfigureAwait(False)
+    '        Dim options As New CDPSessionSendOptions With {.Timeout = AppSettings.Milliseconds(Me._settings.WindowCheckTimeoutSeconds)}
+    '        Dim result As JsonElement? = Await session.SendAsync("Browser.getBrowserCommandLine", options:=options).ConfigureAwait(False)
+    '        If result.HasValue Then
+    '            Dim arguments As JsonElement
+    '            If result.Value.TryGetProperty("arguments", arguments) AndAlso arguments.ValueKind = JsonValueKind.Array Then
+    '                Dim blocked As Boolean = False
+    '                For Each argument As JsonElement In arguments.EnumerateArray()
+    '                    If argument.ValueKind <> JsonValueKind.String Then Continue For
+    '                    Dim value As String = argument.GetString()
+    '                    If String.Equals(value, "--disable-extensions", StringComparison.OrdinalIgnoreCase) OrElse
+    '                       String.Equals(value, "--disable-component-extensions-with-background-pages", StringComparison.OrdinalIgnoreCase) OrElse
+    '                       value.StartsWith("--disable-extensions-except=", StringComparison.OrdinalIgnoreCase) Then
+    '                        blocked = True
+    '                        Me._report("WARNING: Chrome reports an extension-restricting startup argument: " & value.Split("="c)(0))
+    '                    End If
+    '                Next
+    '                If Not blocked Then Me._report("Chrome reports no extension-disabling startup switches of the types checked. Check chrome://extensions for actual status.")
+    '            End If
+    '        End If
+    '    Catch ex As Exception
+    '        Me._report("WARNING: Could not verify Chrome extension startup arguments. Check chrome://version in the browser.")
+    '    End Try
+    '    If session IsNot Nothing Then
+    '        Try
+    '            Await session.DetachAsync().ConfigureAwait(False)
+    '        Catch ex As Exception
+    '            ' The browser can close before detaching.
+    '        End Try
+    '    End If
+    'End Function
 
     ''' <summary>Detects a visible browser verification challenge and stops the operation instead of automating the verification.</summary>
     ''' <returns>A task that represents completion of the asynchronous operation.</returns>
