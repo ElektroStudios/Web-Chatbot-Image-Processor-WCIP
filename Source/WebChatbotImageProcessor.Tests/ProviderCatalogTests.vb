@@ -99,6 +99,30 @@ Public NotInheritable Class ProviderCatalogTests
         Assert.Equal(editor, settings.EditorSelector)
     End Sub
 
+    ''' <summary>Upgrades the old Meta AI blob-only preview selector without resetting custom settings or affecting Grok.</summary>
+    <Fact>
+    Public Sub MetaAttachmentPreviewMigrationPreservesCustomSelectors()
+        Const legacy As String = "img[alt][src^='blob:']:not([data-message-item='true'] *):visible"
+        Dim settings As AppSettings = AppSettings.Defaults(ChatProvider.MetaAI)
+        Dim expected As String = settings.AttachmentPreviewSelector
+        Assert.NotEqual(legacy, expected)
+        settings.AttachmentPreviewSelector = legacy
+        settings.MaxImagesPerConversation = 7
+        Assert.True(settings.Definition.UpgradeSelectors(settings))
+        Assert.Equal(expected, settings.AttachmentPreviewSelector)
+        Assert.Equal(7, settings.MaxImagesPerConversation)
+        Assert.False(settings.Definition.UpgradeSelectors(settings))
+        Const custom As String = "img[data-testid='custom-preview']"
+        settings.AttachmentPreviewSelector = custom
+        Assert.False(settings.Definition.UpgradeSelectors(settings))
+        Assert.Equal(custom, settings.AttachmentPreviewSelector)
+
+        Dim grok As AppSettings = AppSettings.Defaults(ChatProvider.Grok)
+        grok.AttachmentPreviewSelector = legacy
+        Assert.False(grok.Definition.UpgradeSelectors(grok))
+        Assert.Equal(legacy, grok.AttachmentPreviewSelector)
+    End Sub
+
     ''' <summary>Verifies that reordered, replaced, duplicate or unmounted messages cannot be confused with the next response.</summary>
     <Fact>
     Public Sub DirectMessageIdentityChecksRejectAmbiguousSnapshots()

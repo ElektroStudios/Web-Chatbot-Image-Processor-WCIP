@@ -84,6 +84,10 @@ Partial Friend Class ChatbotWebClient
     Private ReadOnly _report As Action(Of String)
     ''' <summary>The active provider settings used to resolve selectors, timeouts and output paths.</summary>
     Private _settings As AppSettings
+    ''' <summary>Expected Meta AI draft text, retained until the final submission check.</summary>
+    Private _metaAIPreparedPrompt As String = Nothing
+    ''' <summary>Text already present in the editor due to the inline attachment, if any.</summary>
+    Private _metaAIInitialEditorText As String = ""
     ''' <summary>The ordinary Chrome process launched for interactive sign-in.</summary>
     Private _manualChrome As Process
     ''' <summary>Protects access to the tracked interactive Chrome process across threads.</summary>
@@ -877,6 +881,71 @@ Partial Friend Class ChatbotWebClient
         Me._report("Unsent composer text cleared.")
     End Function
 
+    ''' <summary>Normalizes browser line endings and non-breaking spaces for draft verification.</summary>
+    ''' <param name="value">The prompt or rendered editor text.</param>
+    ''' <returns>The comparable text, preserving internal line breaks and blank lines.</returns>
+    Private Shared Function NormalizeMetaAIPrompt(value As String) As String
+        Return value.Replace(vbCrLf, vbLf).Replace(vbCr, vbLf).Replace(ChrW(&HA0), " "c).Trim()
+    End Function
+
+    ''' <summary>Inserts a multiline Meta AI prompt without replacing inline attachments.</summary>
+    ''' <param name="editor">The active Lexical editor.</param>
+    ''' <param name="prompt">The complete prompt text.</param>
+    ''' <param name="token">The cancellation token for the operation.</param>
+    ''' <returns>A task representing the preparation operation.</returns>
+    Private Async Function InsertMetaAIPromptAsync(editor As ILocator, prompt As String, token As CancellationToken) As Task
+        Me._metaAIPreparedPrompt = Nothing
+        Me._metaAIInitialEditorText = NormalizeMetaAIPrompt(Await editor.EvaluateAsync(Of String)("el => el.innerText || ''").ConfigureAwait(False))
+        Dim lines As String() = prompt.Replace(vbCrLf, vbLf).Replace(vbCr, vbLf).Split(ChrW(10))
+        Me._report($"Inserting Meta AI prompt ({lines.Length} lines; {prompt.Length} characters) without replacing composer contents.")
+        Dim timeout As Single = AppSettings.Milliseconds(Me._settings.ActionTimeoutSeconds)
+        Await editor.PressAsync("Control+End", New LocatorPressOptions With {.Timeout = timeout}).ConfigureAwait(False)
+        For index As Integer = 0 To lines.Length - 1
+            token.ThrowIfCancellationRequested()
+            If Not Await editor.EvaluateAsync(Of Boolean)("el => el === document.activeElement || el.contains(document.activeElement)").ConfigureAwait(False) Then
+                Throw New InvalidOperationException("Meta AI prompt editor lost focus during text insertion. No Send click was attempted.")
+            End If
+            ' InsertText handles one line at a time; Shift+Enter creates a soft line break.
+            If index > 0 Then Await editor.PressAsync("Shift+Enter", New LocatorPressOptions With {.Timeout = timeout}).ConfigureAwait(False)
+            token.ThrowIfCancellationRequested()
+            If lines(index).Length > 0 Then
+                If Not Await editor.EvaluateAsync(Of Boolean)("el => el === document.activeElement || el.contains(document.activeElement)").ConfigureAwait(False) Then
+                    Throw New InvalidOperationException("Meta AI prompt editor lost focus during text insertion. No Send click was attempted.")
+                End If
+                Await Me._page.Keyboard.InsertTextAsync(lines(index)).ConfigureAwait(False)
+            End If
+        Next
+        Me._metaAIPreparedPrompt = NormalizeMetaAIPrompt(prompt)
+        Try
+            Await Me.VerifyMetaAIPromptAsync(token).ConfigureAwait(False)
+        Catch
+            Me._metaAIPreparedPrompt = Nothing
+            Throw
+        End Try
+        Me._report($"Meta AI complete prompt verified ({lines.Length} lines).")
+    End Function
+
+    ''' <summary>Verifies the full prepared prompt before allowing Meta AI to submit it.</summary>
+    ''' <param name="token">The cancellation token for the operation.</param>
+    ''' <returns>A task representing the verification operation.</returns>
+    Private Async Function VerifyMetaAIPromptAsync(token As CancellationToken) As Task
+        If Me._metaAIPreparedPrompt Is Nothing Then Throw New InvalidOperationException("No verified Meta AI prompt. No Send click was attempted.")
+        Dim editor As ILocator = Await Me.UniqueAsync(Me._page.Locator(Me._settings.EditorSelector), "Meta AI prompt editor").ConfigureAwait(False)
+        Dim timer As Stopwatch = Stopwatch.StartNew()
+        Dim actual As String = ""
+        Do
+            token.ThrowIfCancellationRequested()
+            actual = NormalizeMetaAIPrompt(Await editor.EvaluateAsync(Of String)("el => el.innerText || ''").ConfigureAwait(False))
+            If Me._metaAIInitialEditorText.Length > 0 AndAlso actual.StartsWith(Me._metaAIInitialEditorText, StringComparison.Ordinal) Then
+                actual = actual.Substring(Me._metaAIInitialEditorText.Length).Trim()
+            End If
+            If String.Equals(actual, Me._metaAIPreparedPrompt, StringComparison.Ordinal) Then Return
+            If timer.ElapsedMilliseconds >= 1000 Then Exit Do
+            Await Task.Delay(100, token).ConfigureAwait(False)
+        Loop
+        Throw New InvalidOperationException($"Meta AI prompt is incomplete or changed (expected {Me._metaAIPreparedPrompt.Length} characters; found {actual.Length}). No Send click was attempted.")
+    End Function
+
     ''' <summary>Attaches the source image and fills the composer without sending it.</summary>
     ''' <param name="imagePath">The path of the local source image.</param>
     ''' <param name="prompt">The text to place in the composer.</param>
@@ -891,6 +960,7 @@ Partial Friend Class ChatbotWebClient
         Me._settings.Definition.EnsureQueueSupported()
         Me._chatGPTPreparedFileName = ""
         Me._directPreparedFile = ""
+        Me._metaAIPreparedPrompt = Nothing
         Await Me.CheckVerificationAsync().ConfigureAwait(False)
         Me.RequirePage()
         token.ThrowIfCancellationRequested()
@@ -944,7 +1014,11 @@ Partial Friend Class ChatbotWebClient
         token.ThrowIfCancellationRequested()
         Me._report(If(Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT, "Attachment processed and preview confirmed: ", "Attachment preview confirmed: ") & Path.GetFileName(absolutePath))
         token.ThrowIfCancellationRequested()
-        Await editor.FillAsync(prompt).ConfigureAwait(False)
+        If Me._settings.Provider = ChatProvider.MetaAI Then
+            Await Me.InsertMetaAIPromptAsync(editor, prompt, token).ConfigureAwait(False)
+        Else
+            Await editor.FillAsync(prompt).ConfigureAwait(False)
+        End If
         token.ThrowIfCancellationRequested()
         If Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT Then
             Await Me.WaitForAttachmentAsync(preview, composer, Path.GetFileName(absolutePath), token, requireSend:=True).ConfigureAwait(False)
@@ -954,6 +1028,7 @@ Partial Friend Class ChatbotWebClient
             Me._directPreparedFile = Path.GetFileName(absolutePath)
         End If
         token.ThrowIfCancellationRequested()
+        If Me._settings.Provider = ChatProvider.MetaAI Then Await Me.VerifyMetaAIPromptAsync(token).ConfigureAwait(False)
         Me._report("Attachment and prompt ready.")
     End Function
 
@@ -970,6 +1045,7 @@ Partial Friend Class ChatbotWebClient
     Public Async Function PrepareFollowUpAsync(text As String, token As CancellationToken) As Task
         Me._settings.Definition.EnsureQueueSupported()
         Me._chatGPTPreparedFileName = ""
+        Me._metaAIPreparedPrompt = Nothing
         Await Me.CheckVerificationAsync().ConfigureAwait(False)
         Me.RequirePage()
         token.ThrowIfCancellationRequested()
@@ -990,7 +1066,11 @@ Partial Friend Class ChatbotWebClient
         Dim preview As ILocator = If(composer Is Nothing, Me._page.Locator(Me._settings.AttachmentPreviewSelector), composer.Locator(Me._settings.AttachmentPreviewSelector))
         If Await Me.AttachmentCountAsync(preview, composer, "").ConfigureAwait(False) <> 0 Then Throw New InvalidOperationException("Composer contains an attachment. The follow-up was not sent.")
         If Not String.IsNullOrWhiteSpace(Await editor.EvaluateAsync(Of String)("el => typeof el.value === 'string' ? el.value : (el.innerText || '')").ConfigureAwait(False)) Then Throw New InvalidOperationException("Composer already contains text. The follow-up was not sent.")
-        Await editor.FillAsync(text).ConfigureAwait(False)
+        If Me._settings.Provider = ChatProvider.MetaAI Then
+            Await Me.InsertMetaAIPromptAsync(editor, text, token).ConfigureAwait(False)
+        Else
+            Await editor.FillAsync(text).ConfigureAwait(False)
+        End If
         Me._report("Follow-up text ready.")
     End Function
 
@@ -1037,8 +1117,10 @@ Partial Friend Class ChatbotWebClient
                 Throw New InvalidOperationException("Gemini follow-up attachment is no longer ready. No follow-up was sent.")
             End If
         End If
+        If Me._settings.Provider = ChatProvider.MetaAI Then Await Me.VerifyMetaAIPromptAsync(token).ConfigureAwait(False)
         token.ThrowIfCancellationRequested()
         Await send.ClickAsync().ConfigureAwait(False)
+        If Me._settings.Provider = ChatProvider.MetaAI Then Me._metaAIPreparedPrompt = Nothing
     End Function
 
     ''' <summary>Counts assistant responses; for ChatGPT, confirms and uses the logical response baseline rather than the number of currently rendered turns.</summary>

@@ -50,7 +50,12 @@ Friend NotInheritable Class DirectImageProfile
         Dim changed As Boolean = False
         For Each prop As PropertyDescriptor In TypeDescriptor.GetProperties(settings)
             Dim value As String = Nothing
-            If Me._defaults.TryGetValue(prop.Name, value) AndAlso Not AppSettings.SelectorConfigured(TryCast(prop.GetValue(settings), String)) Then
+            If Not Me._defaults.TryGetValue(prop.Name, value) Then Continue For
+            Dim current As String = TryCast(prop.GetValue(settings), String)
+            Dim legacyMetaPreview As Boolean = settings.Provider = ChatProvider.MetaAI AndAlso
+                prop.Name = NameOf(AppSettings.AttachmentPreviewSelector) AndAlso
+                String.Equals(current, LegacyMetaAttachmentPreviewSelector, StringComparison.Ordinal)
+            If Not AppSettings.SelectorConfigured(current) OrElse legacyMetaPreview Then
                 prop.SetValue(settings, value)
                 changed = True
             End If
@@ -80,6 +85,11 @@ Friend NotInheritable Class DirectImageProfile
             {NameOf(AppSettings.NotificationSelector), "[role='alert']:visible, [role='status']:visible"}
         })
 
+    ''' <summary>Previous Meta AI stock preview selector, which only accepted temporary blob URLs.</summary>
+    Private Const LegacyMetaAttachmentPreviewSelector As String = "img[alt][src^='blob:']:not([data-message-item='true'] *):visible"
+    ''' <summary>Identifies named image previews outside conversation messages regardless of their source URL.</summary>
+    Private Const MetaAttachmentPreviewSelector As String = "img:is([alt$='.jpg' i], [alt$='.jpeg' i], [alt$='.png' i], [alt$='.webp' i], [alt$='.bmp' i], [alt$='.gif' i], [alt$='.avif' i], [alt$='.heic' i], [alt$='.heif' i]):not([data-message-item='true'] *, [data-testid='ur-image-tile']):visible"
+
     ''' <summary>Registers Meta AI's message, editor and streaming attributes and bilingual accessible names.</summary>
     Public Shared ReadOnly MetaAI As New DirectImageProfile("data-message-id", "data-message-id", ".markdown-content", "alt",
         New Dictionary(Of String, String)(StringComparer.Ordinal) From {
@@ -88,7 +98,7 @@ Friend NotInheritable Class DirectImageProfile
             {NameOf(AppSettings.EditorSelector), "[data-testid='composer-input'][data-lexical-editor='true'][role='textbox']:visible"},
             {NameOf(AppSettings.AttachmentMenuSelector), "[data-testid='composer-add-attachment-button']:visible"},
             {NameOf(AppSettings.UploadActionSelector), "[data-testid='composer-attachment-dropzone']:visible"},
-            {NameOf(AppSettings.AttachmentPreviewSelector), "img[alt][src^='blob:']:not([data-message-item='true'] *):visible"},
+            {NameOf(AppSettings.AttachmentPreviewSelector), MetaAttachmentPreviewSelector},
             {NameOf(AppSettings.SendSelector), "[data-testid='composer-send-button']:visible"},
             {NameOf(AppSettings.UserTurnSelector), "[data-message-item='true'][data-message-role='user'][data-message-id]"},
             {NameOf(AppSettings.ResponseSelector), "[data-message-item='true'][data-message-role='assistant'][data-message-id]"},
