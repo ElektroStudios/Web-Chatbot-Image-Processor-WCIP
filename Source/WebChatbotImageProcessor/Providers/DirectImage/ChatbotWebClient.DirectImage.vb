@@ -40,6 +40,8 @@ Partial Friend Class ChatbotWebClient
     Private _directDownloadKey As String = ""
     ''' <summary>Source URL of the image confirmed for automatic downloading.</summary>
     Private _directDownloadImage As String = ""
+    ''' <summary>Verified Meta AI gallery identifier for a download whose preview was not loaded.</summary>
+    Private _directDownloadGalleryIdentity As String = ""
 
     ''' <summary>Clears the direct image workflow's conversation-local evidence.</summary>
     Private Sub ResetDirectImageState()
@@ -50,6 +52,7 @@ Partial Friend Class ChatbotWebClient
         Me._directPreparedFile = ""
         Me._directDownloadKey = ""
         Me._directDownloadImage = ""
+        Me._directDownloadGalleryIdentity = ""
     End Sub
 
     ''' <summary>Reports readiness without assuming Gemini or ChatGPT markup.</summary>
@@ -173,6 +176,7 @@ Partial Friend Class ChatbotWebClient
         If previousResponses <> Me._directResponses.Length OrElse previousUsers <> Me._directUsers.Length Then Throw New InvalidOperationException("Direct response baseline does not match the submission.")
         Me._directDownloadKey = ""
         Me._directDownloadImage = ""
+        Me._directDownloadGalleryIdentity = ""
         Dim timer As Stopwatch = Stopwatch.StartNew()
         Dim stable As Integer = 0
         Dim signature As String = ""
@@ -258,19 +262,27 @@ Partial Friend Class ChatbotWebClient
                 If complete AndAlso Not busy Then
                     Dim images As ILocator = latest.Locator(Me._settings.GeneratedImageSelector)
                     Dim sources As String() = Await images.EvaluateAllAsync(Of String())("els => els.map(el => el.complete && el.naturalWidth > 0 ? (el.currentSrc || el.src || '') : '')").ConfigureAwait(False)
-                    Dim downloads As Integer = Await latest.Locator(Me._settings.DownloadSelector).CountAsync().ConfigureAwait(False)
+                    Dim downloadControls As ILocator = latest.Locator(Me._settings.DownloadSelector)
+                    Dim downloads As Integer = Await downloadControls.CountAsync().ConfigureAwait(False)
+                    Dim galleryIdentity As String = ""
+                    If Me._settings.Provider = ChatProvider.MetaAI AndAlso sources.Length = 1 AndAlso sources(0).Length = 0 AndAlso downloads = 1 Then
+                        galleryIdentity = Await ReadMetaAIGalleryIdentityAsync(images, downloadControls).ConfigureAwait(False)
+                    End If
                     Dim body As IReadOnlyList(Of String) = Await latest.Locator(Me._settings.Definition.DirectImage.BodySelector).AllInnerTextsAsync().ConfigureAwait(False)
                     Dim text As String = ResponseClassifier.CleanResponseText(String.Join(Environment.NewLine, body))
-                    Dim currentSignature As String = String.Join("|"c, sources.Concat(New String() {downloads.ToString(CultureInfo.InvariantCulture), text}))
+                    Dim currentSignature As String = String.Join("|"c, sources.Concat(New String() {downloads.ToString(CultureInfo.InvariantCulture), text, galleryIdentity}))
                     stable = If(String.Equals(signature, currentSignature, StringComparison.Ordinal), stable + 1, 1)
                     signature = currentSignature
                     state = $"completed response; images={DisplayFormatting.Number(sources.Length)}; download controls={DisplayFormatting.Number(downloads)}"
+                    If galleryIdentity.Length > 0 Then state &= "; preview not loaded; gallery identity and download control verified"
                     If stable >= Me._settings.ResponseStableSamples Then
-                        If sources.Length = 1 AndAlso sources(0).Length > 0 AndAlso downloads = 1 Then
+                        If sources.Length = 1 AndAlso (sources(0).Length > 0 OrElse galleryIdentity.Length > 0) AndAlso downloads = 1 Then
                             Me._directUsers = users
                             Me._directResponses = responses
                             Me._directDownloadKey = observedResponse
                             Me._directDownloadImage = sources(0)
+                            Me._directDownloadGalleryIdentity = galleryIdentity
+                            If galleryIdentity.Length > 0 Then Me._report("Meta AI response monitor: preview not loaded; using the verified gallery image download control.")
                             Return New GenerationResult With {.State = JobStatus.Completed, .Detail = "Generated image detected in the confirmed response.", .Response = latest}
                         End If
                         If sources.Length > 0 OrElse downloads > 0 Then
@@ -323,14 +335,27 @@ Partial Friend Class ChatbotWebClient
         Dim latest As ILocator = Me.DirectMessageLocator(Me._directDownloadKey, False)
         If Await latest.CountAsync().ConfigureAwait(False) <> 1 OrElse Await latest.Locator(Me._settings.CompletionSelector).CountAsync().ConfigureAwait(False) <> 1 OrElse Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False) Then Throw New InvalidOperationException("The confirmed response is no longer complete and idle. No download was started.")
         Dim image As ILocator = Await Me.UniqueAsync(latest.Locator(Me._settings.GeneratedImageSelector), "Generated image").ConfigureAwait(False)
-        If Not String.Equals(Await image.EvaluateAsync(Of String)("el => el.currentSrc || el.src || ''").ConfigureAwait(False), Me._directDownloadImage, StringComparison.Ordinal) Then Throw New InvalidOperationException("The confirmed generated image changed. No download was started.")
+        Dim downloadControls As ILocator = latest.Locator(Me._settings.DownloadSelector)
+        If Me._directDownloadGalleryIdentity.Length > 0 Then
+            If Not String.Equals(Await ReadMetaAIGalleryIdentityAsync(image, downloadControls).ConfigureAwait(False), Me._directDownloadGalleryIdentity, StringComparison.Ordinal) Then Throw New InvalidOperationException("The confirmed Meta AI gallery image changed. No download was started.")
+            ' Bind subsequent hover/click to the verified gallery identifier, not the current preview URL.
+            image = image.And(latest.Locator($"img[data-testid='ur-image-tile'][alt='{Me._directDownloadGalleryIdentity}']"))
+        ElseIf Not String.Equals(Await image.EvaluateAsync(Of String)("el => el.currentSrc || el.src || ''").ConfigureAwait(False), Me._directDownloadImage, StringComparison.Ordinal) Then
+            Throw New InvalidOperationException("The confirmed generated image changed. No download was started.")
+        End If
         token.ThrowIfCancellationRequested()
         Await image.HoverAsync(New LocatorHoverOptions With {.Timeout = AppSettings.Milliseconds(Me._settings.DownloadButtonTimeoutSeconds)}).ConfigureAwait(False)
-        Dim button As ILocator = Await Me.UniqueAsync(latest.Locator(Me._settings.DownloadSelector), "Image download button", AppSettings.Milliseconds(Me._settings.DownloadButtonTimeoutSeconds)).ConfigureAwait(False)
-        If Not String.Equals(Await image.EvaluateAsync(Of String)("el => el.currentSrc || el.src || ''").ConfigureAwait(False), Me._directDownloadImage, StringComparison.Ordinal) Then Throw New InvalidOperationException("The generated image changed after revealing its download control.")
+        Dim button As ILocator = Await Me.UniqueAsync(downloadControls, "Image download button", AppSettings.Milliseconds(Me._settings.DownloadButtonTimeoutSeconds)).ConfigureAwait(False)
+        If Me._directDownloadGalleryIdentity.Length > 0 Then
+            If Not String.Equals(Await ReadMetaAIGalleryIdentityAsync(latest.Locator(Me._settings.GeneratedImageSelector), downloadControls).ConfigureAwait(False), Me._directDownloadGalleryIdentity, StringComparison.Ordinal) Then Throw New InvalidOperationException("The Meta AI gallery image changed after revealing its download control. No download was started.")
+            button = MetaAIImageDownloadControls(image, button)
+        ElseIf Not String.Equals(Await image.EvaluateAsync(Of String)("el => el.currentSrc || el.src || ''").ConfigureAwait(False), Me._directDownloadImage, StringComparison.Ordinal) Then
+            Throw New InvalidOperationException("The generated image changed after revealing its download control.")
+        End If
         users = Await Me.ReadDirectKeysAsync(True).ConfigureAwait(False)
         responses = Await Me.ReadDirectKeysAsync(False).ConfigureAwait(False)
         If users Is Nothing OrElse responses Is Nothing OrElse Not users.SequenceEqual(Me._directUsers, StringComparer.Ordinal) OrElse Not responses.SequenceEqual(Me._directResponses, StringComparer.Ordinal) Then Throw New InvalidOperationException("Conversation changed while revealing the download control. No download was started.")
+        If Me._directDownloadGalleryIdentity.Length > 0 AndAlso (Await latest.Locator(Me._settings.CompletionSelector).CountAsync().ConfigureAwait(False) <> 1 OrElse Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False)) Then Throw New InvalidOperationException("The confirmed Meta AI response is no longer complete and idle. No download was started.")
         token.ThrowIfCancellationRequested()
         Volatile.Write(Me._autoDownloading, True)
         Try

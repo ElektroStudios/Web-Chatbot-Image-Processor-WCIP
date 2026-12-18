@@ -32,6 +32,43 @@ Partial Friend Class ChatbotWebClient
     Private _metaAIRecoveredMessageVerified As Boolean
     Private _metaAIRecoveryDiagnostic As String = ""
 
+    ''' <summary>Identifies the observed gallery asset independently of its browser preview source.</summary>
+    ''' <param name="alt">The image tile's alternative text.</param>
+    ''' <param name="imageCount">The number of image tiles in the confirmed response.</param>
+    ''' <param name="downloadCount">The number of matching download controls in that response.</param>
+    ''' <param name="sameTileCount">The number of matching controls inside the image's own media tile.</param>
+    ''' <returns>The gallery asset identifier, or an empty string when the evidence is insufficient.</returns>
+    Friend Shared Function MetaAIGalleryIdentity(alt As String, imageCount As Integer, downloadCount As Integer, sameTileCount As Integer) As String
+        If imageCount <> 1 OrElse downloadCount <> 1 OrElse sameTileCount <> 1 OrElse String.IsNullOrEmpty(alt) Then Return ""
+        ' This is an identifier observed in the DOM, not a URL to fetch.
+        Return If(Regex.IsMatch(alt, "\Agallery/image_[A-Za-z0-9_-]+\.(?:webp|png|jpe?g)\z", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)), alt, "")
+    End Function
+
+    ''' <summary>Scopes the configured download controls to the observed media tile containing an image.</summary>
+    ''' <param name="image">The response-local image locator.</param>
+    ''' <param name="downloads">The response-local download control locator.</param>
+    ''' <returns>The download controls belonging to that image's media tile.</returns>
+    Private Shared Function MetaAIImageDownloadControls(image As ILocator, downloads As ILocator) As ILocator
+        Dim tile As ILocator = image.Locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' group/media-item ')][1]")
+        Return downloads.And(tile.Locator("button"))
+    End Function
+
+    ''' <summary>Reads the gallery identity only when the image and its own download control are unambiguous.</summary>
+    ''' <param name="images">The response-local generated image locator.</param>
+    ''' <param name="downloads">The response-local download control locator.</param>
+    ''' <returns>The verified asset identity, or an empty string.</returns>
+    Private Shared Async Function ReadMetaAIGalleryIdentityAsync(images As ILocator, downloads As ILocator) As Task(Of String)
+        Dim imageCount As Integer = Await images.CountAsync().ConfigureAwait(False)
+        Dim downloadCount As Integer = Await downloads.CountAsync().ConfigureAwait(False)
+        If imageCount <> 1 OrElse downloadCount <> 1 Then Return ""
+        If Not String.Equals(Await images.GetAttributeAsync("data-testid").ConfigureAwait(False), "ur-image-tile", StringComparison.Ordinal) Then Return ""
+        Dim tile As ILocator = images.Locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' group/media-item ')][1]")
+        If Await tile.CountAsync().ConfigureAwait(False) <> 1 OrElse Await tile.Locator("img[data-testid='ur-image-tile']").CountAsync().ConfigureAwait(False) <> 1 Then Return ""
+        Dim alt As String = Await images.GetAttributeAsync("alt").ConfigureAwait(False)
+        Dim sameTileCount As Integer = Await MetaAIImageDownloadControls(images, downloads).CountAsync().ConfigureAwait(False)
+        Return MetaAIGalleryIdentity(alt, imageCount, downloadCount, sameTileCount)
+    End Function
+
     ''' <summary>Discards evidence from the previous request or conversation.</summary>
     Private Sub ResetMetaAIRecoveryState()
         Me._metaAIHistoryBefore = Nothing
