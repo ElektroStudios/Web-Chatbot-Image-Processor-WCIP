@@ -92,6 +92,10 @@ _These demos may show an earlier version of the application._
 
 https://github.com/user-attachments/assets/93918f1c-f0d0-4596-a19d-327f47f5a8f1
 
+#### Gemini batch processing
+
+https://github.com/user-attachments/assets/cabfc451-666e-414f-a081-5dffb3e18843
+
 #### History navigation
 
 ![screenshot](/Images/demo_history.gif)
