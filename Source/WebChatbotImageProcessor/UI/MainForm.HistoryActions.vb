@@ -5,10 +5,10 @@ Option Infer Off
 Imports System
 Imports System.Collections.Generic
 Imports System.ComponentModel
-Imports System.Diagnostics
 Imports System.Drawing
 Imports System.IO
 Imports System.Linq
+Imports System.Runtime.InteropServices
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
@@ -240,12 +240,61 @@ Partial Public Class MainForm
         e.Cancel = Not available
     End Sub
 
-    ''' <summary>Opens Windows File Explorer with the specified existing image selected.</summary>
+    ''' <summary>Asks the Windows Shell to select the specified existing image in its parent folder.</summary>
     ''' <param name="filePath">The captured image file path.</param>
+    '''
     ''' <exception cref="FileNotFoundException">The image file no longer exists.</exception>
+    ''' <exception cref="InvalidOperationException">The Shell could not resolve or select the image.</exception>
     Private Shared Sub OpenImageInExplorer(filePath As String)
         If Not File.Exists(filePath) Then Throw New FileNotFoundException("The image no longer exists.", filePath)
-        Dim info As New ProcessStartInfo With {.FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), .Arguments = "/select,""" & Path.GetFullPath(filePath) & """", .UseShellExecute = True}
-        Process.Start(info)
+        Dim fullPath As String = Path.GetFullPath(filePath)
+        Dim result As Integer = SelectFileInExplorer(fullPath)
+        If result < 0 Then
+            Throw New InvalidOperationException($"Could not select the image in File Explorer (0x{result:X8}): {fullPath}", Marshal.GetExceptionForHR(result))
+        End If
     End Sub
+
+    ''' <summary>Selects a file through the Shell, allowing an existing Explorer view of its parent folder to be reused.</summary>
+    ''' <param name="fullPath">The absolute path of the file to select.</param>
+    ''' <returns>The HRESULT from resolving or selecting the Shell item.</returns>
+    ''' <remarks>Called by the preview context menu actions on the WinForms UI thread.</remarks>
+    Private Shared Function SelectFileInExplorer(fullPath As String) As Integer
+        ' WinForms manages OLE initialization for the UI thread.
+        Application.OleRequired()
+
+        Dim itemIdList As IntPtr = IntPtr.Zero
+        Dim attributes As UInteger
+        Try
+            Dim result As Integer = SHParseDisplayName(fullPath, IntPtr.Zero, itemIdList, 0UI, attributes)
+            If result < 0 Then Return result
+
+            ' With zero child items, the absolute PIDL identifies the file itself.
+            Return SHOpenFolderAndSelectItems(itemIdList, 0UI, IntPtr.Zero, 0UI)
+        Finally
+            Marshal.FreeCoTaskMem(itemIdList)
+        End Try
+    End Function
+
+    ''' <summary>Resolves a Unicode file path to an absolute Shell item ID list.</summary>
+    ''' <param name="displayName">The Unicode parsing name.</param>
+    ''' <param name="bindingContext">The optional COM binding context.</param>
+    ''' <param name="itemIdList">Receives the absolute item ID list allocated by the COM task allocator.</param>
+    ''' <param name="attributesIn">The mask of Shell attributes to query.</param>
+    ''' <param name="attributesOut">Receives the requested Shell attributes.</param>
+    ''' <returns>The HRESULT returned by the Shell.</returns>
+    <DllImport("shell32.dll", ExactSpelling:=True, CharSet:=CharSet.Unicode)>
+    Private Shared Function SHParseDisplayName(displayName As String, bindingContext As IntPtr, ByRef itemIdList As IntPtr,
+                                               attributesIn As UInteger, ByRef attributesOut As UInteger) As Integer
+    End Function
+
+    ''' <summary>Asks Explorer to select a Shell item.</summary>
+    ''' <param name="itemIdList">The absolute item ID list of the file when itemCount is zero.</param>
+    ''' <param name="itemCount">The number of relative selection items supplied.</param>
+    ''' <param name="items">A pointer to the relative item array, or zero for an absolute file item.</param>
+    ''' <param name="flags">The selection flags.</param>
+    ''' <returns>The HRESULT returned by the Shell.</returns>
+    <DllImport("shell32.dll", ExactSpelling:=True)>
+    Private Shared Function SHOpenFolderAndSelectItems(itemIdList As IntPtr, itemCount As UInteger,
+                                                      items As IntPtr, flags As UInteger) As Integer
+    End Function
 End Class

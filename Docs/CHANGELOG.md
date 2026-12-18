@@ -8,6 +8,7 @@
 - Delete selected History records with the Delete key or row context menu, without deleting their image files. A backup is created before removal.
 #### 🛠️ Fixes:
 - Fixed indefinite response monitoring hangs after Chrome becomes unresponsive or crashes, so the queue can stop and the application can close without waiting indefinitely for the browser.
+- Showing an image in File Explorer now allows Windows to reuse an open window for the same folder and select the requested file, instead of launching another Explorer window.
 #### 🌟 Improvements:
 - The window title displays the three-part application version.
 - Removed the distracting tooltip over the History image preview.
