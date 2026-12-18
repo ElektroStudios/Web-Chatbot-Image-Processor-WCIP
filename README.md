@@ -88,6 +88,10 @@ _These screenshots may show an earlier version of the application._
 
 _These demos may show an earlier version of the application._
 
+#### ChatGPT batch processing
+
+https://github.com/user-attachments/assets/93918f1c-f0d0-4596-a19d-327f47f5a8f1
+
 #### History navigation
 
 ![screenshot](/Images/demo_history.gif)
