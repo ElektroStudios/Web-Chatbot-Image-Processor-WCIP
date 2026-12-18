@@ -15,6 +15,7 @@ Imports System.IO
 Imports System.Security.Cryptography
 Imports System.IO.Hashing
 Imports System.Threading
+Imports System.Threading.Tasks
 
 #End Region
 
@@ -31,6 +32,9 @@ Friend Class HistoryStore
 
     ''' <summary>The committed in-memory collection of image history records.</summary>
     Private _jobs As List(Of ImageJob)
+
+    ''' <summary>Independent snapshots of the last successfully saved records, keyed by their live instances.</summary>
+    Private _committed As Dictionary(Of ImageJob, ImageJob)
 
     ''' <summary>The JSON file containing this history store's persistent records.</summary>
     Private ReadOnly _filePath As String
@@ -132,12 +136,17 @@ Friend Class HistoryStore
                 changed = True
             End If
         Next
-        If changed Then Me.Save()
+        If changed Then
+            Me.Save()
+        Else
+            Me.CaptureCommitted()
+        End If
     End Sub
 
     ''' <summary>Persists the current history to disk.</summary>
     Public Sub Save()
         JsonStore.Write(Me._filePath, Me.Jobs)
+        Me.CaptureCommitted()
     End Sub
 
     ''' <summary>Updates a job state, details and timestamp and persists the history.</summary>
@@ -160,11 +169,30 @@ Friend Class HistoryStore
     ''' <param name="clearAlternative">True to clear the alternative-generation flag when the selected records are returned to Pending.</param>
     ''' <returns>A mapping from the previous records to their committed replacement records.</returns>
     Friend Function UpdateMany(selected As IEnumerable(Of ImageJob), state As JobStatus, detail As String, Optional clearAlternative As Boolean = True) As Dictionary(Of ImageJob, ImageJob)
+        Dim staged As List(Of ImageJob) = Nothing
+        Dim replacements As Dictionary(Of ImageJob, ImageJob) = StageUpdates(Me._jobs, selected, state, detail, clearAlternative, staged)
+        If replacements.Count > 0 Then
+            JsonStore.Write(Me._filePath, staged)
+            Me._jobs = staged
+            Me.CaptureCommitted()
+        End If
+        Return replacements
+    End Function
+
+    ''' <summary>Builds a replacement batch without modifying its original records.</summary>
+    ''' <param name="records">The current history.</param>
+    ''' <param name="selected">Records to change.</param>
+    ''' <param name="state">The requested state.</param>
+    ''' <param name="detail">The diagnostic detail.</param>
+    ''' <param name="clearAlternative">Whether requeue clears previous sequence state.</param>
+    ''' <param name="staged">Receives the staged history list.</param>
+    ''' <returns>The replaced live records and their new instances.</returns>
+    Private Shared Function StageUpdates(records As List(Of ImageJob), selected As IEnumerable(Of ImageJob), state As JobStatus, detail As String, clearAlternative As Boolean, ByRef staged As List(Of ImageJob)) As Dictionary(Of ImageJob, ImageJob)
         Dim wanted As New HashSet(Of ImageJob)(selected)
         Dim replacements As New Dictionary(Of ImageJob, ImageJob)()
-        Dim staged As New List(Of ImageJob)(Me._jobs.Count)
+        staged = New List(Of ImageJob)(records.Count)
         Dim now As DateTimeOffset = DateTimeOffset.Now
-        For Each job As ImageJob In Me._jobs
+        For Each job As ImageJob In records
             Dim current As ImageJob = job
             If wanted.Contains(job) Then
                 current = job.Copy()
@@ -183,17 +211,104 @@ Friend Class HistoryStore
             End If
             staged.Add(current)
         Next
+        Return replacements
+    End Function
+
+    ''' <summary>Refreshes the independent committed snapshots after synchronous initialization, discovery or persistence.</summary>
+    Private Sub CaptureCommitted()
+        Me._committed = Me._jobs.ToDictionary(Function(job As ImageJob) job, Function(job As ImageJob) job.Copy())
+    End Sub
+
+    ''' <summary>Writes an isolated history snapshot off the UI thread, then publishes the committed snapshot on the caller's context.</summary>
+    ''' <param name="records">The live records that will remain in the history.</param>
+    ''' <param name="changes">New committed copies for changed records.</param>
+    ''' <param name="backup">Whether to back up the previous history before writing.</param>
+    ''' <returns>A task that completes after persistence.</returns>
+    ''' <remarks>The caller serializes all history writers. Unchanged records use their last committed copies, not mutable in-flight queue data.</remarks>
+    Private Async Function CommitAsync(records As List(Of ImageJob), changes As Dictionary(Of ImageJob, ImageJob), Optional backup As Boolean = False) As Task
+        Dim committed As New Dictionary(Of ImageJob, ImageJob)(records.Count)
+        Dim snapshot As New List(Of ImageJob)(records.Count)
+        For Each job As ImageJob In records
+            Dim saved As ImageJob = Nothing
+            If Not changes.TryGetValue(job, saved) Then saved = Me._committed(job)
+            committed.Add(job, saved)
+            snapshot.Add(saved)
+        Next
+        Await Task.Run(Sub()
+                           If backup Then Me.CreateBackup()
+                           JsonStore.Write(Me._filePath, snapshot)
+                       End Sub).ConfigureAwait(True)
+        Me._committed = committed
+        Me._jobs = records
+    End Function
+
+    ''' <summary>Persists one queue record without serializing mutable live records on a worker.</summary>
+    ''' <param name="job">The reserved live queue record.</param>
+    ''' <param name="state">The new processing state.</param>
+    ''' <param name="detail">The diagnostic detail.</param>
+    ''' <returns>A task that completes after the update is committed.</returns>
+    ''' <exception cref="InvalidOperationException">The job no longer belongs to this history.</exception>
+    Friend Async Function UpdateAsync(job As ImageJob, state As JobStatus, detail As String) As Task
+        If Not Me._committed.ContainsKey(job) Then Throw New InvalidOperationException("The queue job no longer belongs to this history.")
+        Dim saved As ImageJob = job.Copy()
+        saved.Status = state
+        saved.Detail = detail
+        saved.Updated = DateTimeOffset.Now
+        Dim changes As New Dictionary(Of ImageJob, ImageJob) From {{job, saved}}
+        Await Me.CommitAsync(Me._jobs, changes).ConfigureAwait(True)
+        job.Status = saved.Status
+        job.Detail = saved.Detail
+        job.Updated = saved.Updated
+    End Function
+
+    ''' <summary>Commits a manual status batch immediately, retaining the live instances of unrelated queue jobs.</summary>
+    ''' <param name="selected">The selected live records.</param>
+    ''' <param name="state">The requested state.</param>
+    ''' <param name="detail">The diagnostic detail.</param>
+    ''' <returns>The mapping of old records to their committed replacements.</returns>
+    Friend Async Function UpdateManyAsync(selected As IEnumerable(Of ImageJob), state As JobStatus, detail As String) As Task(Of Dictionary(Of ImageJob, ImageJob))
+        Dim staged As List(Of ImageJob) = Nothing
+        Dim replacements As Dictionary(Of ImageJob, ImageJob) = StageUpdates(Me._jobs, selected, state, detail, True, staged)
         If replacements.Count > 0 Then
-            JsonStore.Write(Me._filePath, staged)
-            Me._jobs = staged
+            Dim changes As Dictionary(Of ImageJob, ImageJob) = replacements.Values.ToDictionary(Function(job As ImageJob) job, Function(job As ImageJob) job.Copy())
+            Await Me.CommitAsync(staged, changes).ConfigureAwait(True)
         End If
         Return replacements
+    End Function
+
+    ''' <summary>Removes selected history records only, retaining the previous history in a backup.</summary>
+    ''' <param name="selected">The selected live history records to remove.</param>
+    ''' <returns>The records actually removed after a successful commit.</returns>
+    Friend Async Function RemoveManyAsync(selected As IEnumerable(Of ImageJob)) As Task(Of List(Of ImageJob))
+        Dim wanted As New HashSet(Of ImageJob)(selected)
+        Dim removed As New List(Of ImageJob)()
+        Dim staged As New List(Of ImageJob)(Me._jobs.Count)
+        For Each job As ImageJob In Me._jobs
+            If wanted.Contains(job) Then
+                removed.Add(job)
+            Else
+                staged.Add(job)
+            End If
+        Next
+        If removed.Count > 0 Then Await Me.CommitAsync(staged, New Dictionary(Of ImageJob, ImageJob)(), backup:=True).ConfigureAwait(True)
+        Return removed
     End Function
 
     ' Keep a separate backup before replacing only this provider's history.
     ''' <summary>Creates a backup of the existing provider history before replacing it with an empty committed history.</summary>
     ''' <returns>The path of the history backup, or Nothing if the history file did not exist.</returns>
     Friend Function Reset() As String
+        Dim backup As String = Me.CreateBackup()
+        Dim empty As New List(Of ImageJob)()
+        JsonStore.Write(Me._filePath, empty)
+        Me._jobs = empty
+        Me.CaptureCommitted()
+        Return backup
+    End Function
+
+    ''' <summary>Backs up the current provider history before a destructive history-only change.</summary>
+    ''' <returns>The backup path, or Nothing when no history file exists.</returns>
+    Private Function CreateBackup() As String
         Dim backup As String = Nothing
         If File.Exists(Me._filePath) Then
             Dim folder As String = Path.Combine(Path.GetDirectoryName(Me._filePath), "backups")
@@ -201,9 +316,6 @@ Friend Class HistoryStore
             backup = Path.Combine(folder, $"history-{Date.UtcNow:yyyyMMdd-HHmmssfff}-{Guid.NewGuid():N}.json")
             File.Copy(Me._filePath, backup, False)
         End If
-        Dim empty As New List(Of ImageJob)()
-        JsonStore.Write(Me._filePath, empty)
-        Me._jobs = empty
         Return backup
     End Function
 
@@ -464,6 +576,7 @@ Friend Class HistoryStore
         ' Atomic replacement is a commit point: do not cancel halfway through it.
         JsonStore.Write(Me._filePath, staged)
         Me._jobs = staged
+        Me.CaptureCommitted()
         Return result
     End Function
 End Class

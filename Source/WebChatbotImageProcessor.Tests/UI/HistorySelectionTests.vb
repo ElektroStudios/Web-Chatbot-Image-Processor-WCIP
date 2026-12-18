@@ -63,6 +63,58 @@ Public NotInheritable Class HistorySelectionTests
                End Sub)
     End Sub
 
+    ''' <summary>Checks Home and End select boundary rows through the grid's real keyboard preprocessing.</summary>
+    <Fact>
+    Public Sub HomeAndEndNavigateHistoryRows()
+        RunSta(Sub()
+                   Using form As New MainForm()
+                       form._grid.BindingContext = New BindingContext()
+                       form._grid.DataSource = New BindingList(Of ImageJob) From {
+                           New ImageJob With {.FilePath = "first.png"},
+                           New ImageJob With {.FilePath = "second.png"},
+                           New ImageJob With {.FilePath = "third.png"}}
+                       form._grid.CurrentCell = form._grid.Rows(1).Cells(0)
+                       form._grid.Rows(1).Selected = True
+                       Dim keyMessage As Message = Message.Create(form._grid.Handle, &H100, New IntPtr(CInt(Keys.End)), IntPtr.Zero)
+                       Xunit.Assert.True(form._grid.PreProcessMessage(keyMessage))
+                       Xunit.Assert.Equal(2, form._grid.CurrentRow.Index)
+                       Xunit.Assert.Equal(1, form._grid.SelectedRows.Count)
+                       keyMessage = Message.Create(form._grid.Handle, &H100, New IntPtr(CInt(Keys.Home)), IntPtr.Zero)
+                       Xunit.Assert.True(form._grid.PreProcessMessage(keyMessage))
+                       Xunit.Assert.Equal(0, form._grid.CurrentRow.Index)
+                       Xunit.Assert.True(form._grid.Rows(0).Selected)
+                       Xunit.Assert.Equal(1, form._grid.SelectedRows.Count)
+                   End Using
+               End Sub)
+    End Sub
+
+    ''' <summary>Checks removal of selected records clears stale previews, selects a surviving row and clears the final selection.</summary>
+    <Fact>
+    Public Sub RemovedHistoryRowsRefreshThePreview()
+        RunSta(Sub()
+                   Using form As New MainForm()
+                       Dim first As New ImageJob With {.FilePath = "first.png"}
+                       Dim second As New ImageJob With {.FilePath = "second.png"}
+                       form._grid.BindingContext = New BindingContext()
+                       form.SynchronizeHistoryRows({first, second})
+                       form._grid.CurrentCell = form._grid.Rows(0).Cells(0)
+                       form._grid.ClearSelection()
+                       form._grid.Rows(0).Selected = True
+                       form._historyPreview.ReplaceImages(New Bitmap(8, 8), New Bitmap(8, 8))
+                       form.SynchronizeHistoryRows({second})
+                       Xunit.Assert.Equal(1, form._grid.Rows.Count)
+                       Xunit.Assert.Same(second, form._grid.CurrentRow.DataBoundItem)
+                       Xunit.Assert.True(form._grid.Rows(0).Selected)
+                       Xunit.Assert.Null(form._historyPreview.OriginalImage)
+                       Xunit.Assert.Null(form._historyPreview.GeneratedImage)
+                       form.SynchronizeHistoryRows(Array.Empty(Of ImageJob)())
+                       Xunit.Assert.Equal(0, form._grid.SelectedRows.Count)
+                       Xunit.Assert.Equal("No image selected.", form._historyPreview.AccessibleDescription)
+                       AssertActionState(form, False)
+                   End Using
+               End Sub)
+    End Sub
+
     ''' <summary>Checks that the toolbar remains on one row at the minimum width and supports horizontal access when the screen constrains that width.</summary>
     <Fact>
     Public Sub DisplayToolbarFitsAtMinimumWindowWidth()
@@ -522,6 +574,7 @@ Public NotInheritable Class HistorySelectionTests
                                              form.CaptureProcessingPreviewMenu()
                                              Xunit.Assert.True(form.previewViewHistory.Enabled)
                                              Xunit.Assert.True(form.previewEdit.Enabled)
+                       Xunit.Assert.True(form.previewExplorer.Enabled)
                                              Xunit.Assert.Equal(source, form.CapturedProcessingImagePath())
                                              File.Move(source, moved)
                                              Dim committed As ImageJob = first.Copy()
@@ -556,6 +609,10 @@ Public NotInheritable Class HistorySelectionTests
                        Dim second As New ImageJob With {.FilePath = "b.png", .Detail = "Unselected"}
                        Dim third As New ImageJob With {.FilePath = "c.png", .Detail = ""}
                        form.SynchronizeHistoryRows({third, second, first})
+                       Xunit.Assert.Equal(3, DirectCast(form._grid.Rows(0).DataBoundItem, ImageJob).HistoryIndex)
+                       Xunit.Assert.Equal(2, DirectCast(form._grid.Rows(1).DataBoundItem, ImageJob).HistoryIndex)
+                       Xunit.Assert.Equal(1, DirectCast(form._grid.Rows(2).DataBoundItem, ImageJob).HistoryIndex)
+                       Xunit.Assert.Equal(DataGridViewColumnSortMode.Programmatic, form.colIndex.SortMode)
                        For Each column As DataGridViewColumn In form._grid.Columns
                            column.Visible = column.DataPropertyName = "FileName" OrElse column.DataPropertyName = "Detail"
                        Next
@@ -582,6 +639,10 @@ Public NotInheritable Class HistorySelectionTests
         Xunit.Assert.Equal(expected, form._requeue.Enabled)
         Xunit.Assert.Equal(expected, form._markDone.Enabled)
         Xunit.Assert.Equal(expected, form._markRejected.Enabled)
+        Xunit.Assert.Equal(expected, form.historyRequeue.Enabled)
+        Xunit.Assert.Equal(expected, form.historyMarkDone.Enabled)
+        Xunit.Assert.Equal(expected, form.historyMarkRejected.Enabled)
+        Xunit.Assert.Equal(expected, form.historyDelete.Enabled)
     End Sub
 
     ''' <summary>Runs the supplied UI test on an STA thread and propagates its failure to the test runner.</summary>

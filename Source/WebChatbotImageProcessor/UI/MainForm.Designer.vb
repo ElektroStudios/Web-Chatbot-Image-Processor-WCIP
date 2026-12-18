@@ -186,6 +186,8 @@ Partial Public Class MainForm
     Friend WithEvents historyActions As DarkFlow
     ''' <summary>Displays the source image file name in the history grid.</summary>
     Friend WithEvents colFileName As DataGridViewTextBoxColumn
+    ''' <summary>Displays the stable one-based history record index.</summary>
+    Friend WithEvents colIndex As DataGridViewTextBoxColumn
     ''' <summary>Displays the recorded processing state in the history grid.</summary>
     Friend WithEvents colStatus As DataGridViewTextBoxColumn
     ''' <summary>Displays the number of submission attempts in the history grid.</summary>
@@ -224,6 +226,22 @@ Partial Public Class MainForm
     Friend WithEvents openConversation As DarkMenuItem
     ''' <summary>The history action that copies the selected rows as CSV.</summary>
     Friend WithEvents copyHistoryRows As DarkMenuItem
+    ''' <summary>Reveals the captured Processing image in Explorer.</summary>
+    Friend WithEvents previewExplorer As DarkMenuItem
+    ''' <summary>Contains actions for the image beneath the History preview pointer.</summary>
+    Friend WithEvents historyPreviewMenu As DarkContextMenu
+    ''' <summary>Opens the captured History preview image in its editor.</summary>
+    Friend WithEvents historyPreviewEdit As DarkMenuItem
+    ''' <summary>Reveals the captured History preview image in Explorer.</summary>
+    Friend WithEvents historyPreviewExplorer As DarkMenuItem
+    ''' <summary>Requeues the selected history records.</summary>
+    Friend WithEvents historyRequeue As DarkMenuItem
+    ''' <summary>Marks the selected history records completed.</summary>
+    Friend WithEvents historyMarkDone As DarkMenuItem
+    ''' <summary>Marks the selected history records rejected.</summary>
+    Friend WithEvents historyMarkRejected As DarkMenuItem
+    ''' <summary>Removes the selected history records without deleting their image files.</summary>
+    Friend WithEvents historyDelete As DarkMenuItem
 
     ''' <summary>Cancels preview and splitter work, releases owned images and timers, and disposes designer components before base cleanup.</summary>
     ''' <param name="disposing">True to release managed resources as well as native resources; otherwise, False.</param>
@@ -238,6 +256,7 @@ Partial Public Class MainForm
                 Me.CancelPreview()
                 _previewTimer.Dispose()
                 _browserStateTimer.Dispose()
+                Me._historyWriteGate.Dispose()
                 If _preview IsNot Nothing AndAlso _preview.Image IsNot Nothing Then
                     Dim image As Image = _preview.Image
                     _preview.Image = Nothing
@@ -779,6 +798,14 @@ Partial Public Class MainForm
         Me.historyActions.ShowBorder = False
         Me.historyActions.Padding = New Padding(0)
         Me.historyActions.Margin = Padding.Empty
+        Me.colIndex = New DataGridViewTextBoxColumn()
+        Me.colIndex.Name = "HistoryIndex"
+        Me.colIndex.HeaderText = "Index"
+        Me.colIndex.DataPropertyName = "HistoryIndex"
+        Me.colIndex.ValueType = GetType(Integer)
+        Me.colIndex.Width = 65
+        Me.colIndex.SortMode = DataGridViewColumnSortMode.Programmatic
+        Me.colIndex.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight
         Me.colFileName = New DataGridViewTextBoxColumn()
         Me.colFileName.Name = "FileName"
         Me.colFileName.HeaderText = "File"
@@ -867,6 +894,11 @@ Partial Public Class MainForm
         Me.previewEdit.Text = "&Open image in default editor"
         Me.previewEdit.Glyph = ButtonGlyph.Edit
         Me.previewMenu.Items.Add(Me.previewEdit)
+        Me.previewExplorer = New DarkMenuItem()
+        Me.previewExplorer.Name = "previewExplorer"
+        Me.previewExplorer.Text = "Show image in File &Explorer"
+        Me.previewExplorer.Glyph = ButtonGlyph.RevealFile
+        Me.previewMenu.Items.Add(Me.previewExplorer)
         Me.previewViewHistory = New DarkMenuItem()
         Me.previewViewHistory.Name = "previewViewHistory"
         Me.previewViewHistory.Text = "&View in history"
@@ -894,6 +926,37 @@ Partial Public Class MainForm
         Me.copyHistoryRows.Text = "Copy selected &rows as CSV"
         Me.copyHistoryRows.Glyph = ButtonGlyph.Copy
         Me.historyMenu.Items.Add(Me.copyHistoryRows)
+        Me.historyMenu.Items.Add(New ToolStripSeparator())
+        Me.historyRequeue = New DarkMenuItem()
+        Me.historyRequeue.Name = "historyRequeue"
+        Me.historyRequeue.Text = "Re&queue selected"
+        Me.historyRequeue.Glyph = ButtonGlyph.Reset
+        Me.historyMarkDone = New DarkMenuItem()
+        Me.historyMarkDone.Name = "historyMarkDone"
+        Me.historyMarkDone.Text = "Mark &completed"
+        Me.historyMarkDone.Glyph = ButtonGlyph.Accept
+        Me.historyMarkRejected = New DarkMenuItem()
+        Me.historyMarkRejected.Name = "historyMarkRejected"
+        Me.historyMarkRejected.Text = "Mark re&jected"
+        Me.historyMarkRejected.Glyph = ButtonGlyph.Reject
+        Me.historyMenu.Items.AddRange(New ToolStripItem() {Me.historyRequeue, Me.historyMarkDone, Me.historyMarkRejected})
+        Me.historyDelete = New DarkMenuItem()
+        Me.historyDelete.Name = "historyDelete"
+        Me.historyDelete.Text = "Delete selected history records"
+        Me.historyDelete.ShortcutKeyDisplayString = "Del"
+        Me.historyDelete.Glyph = ButtonGlyph.ClearLog
+        Me.historyMenu.Items.Add(Me.historyDelete)
+        Me.historyPreviewMenu = New DarkContextMenu(Me.components)
+        Me.historyPreviewMenu.Name = "historyPreviewMenu"
+        Me.historyPreviewEdit = New DarkMenuItem()
+        Me.historyPreviewEdit.Name = "historyPreviewEdit"
+        Me.historyPreviewEdit.Text = "&Open image in default editor"
+        Me.historyPreviewEdit.Glyph = ButtonGlyph.Edit
+        Me.historyPreviewExplorer = New DarkMenuItem()
+        Me.historyPreviewExplorer.Name = "historyPreviewExplorer"
+        Me.historyPreviewExplorer.Text = "Show image in File &Explorer"
+        Me.historyPreviewExplorer.Glyph = ButtonGlyph.RevealFile
+        Me.historyPreviewMenu.Items.AddRange(New ToolStripItem() {Me.historyPreviewEdit, Me.historyPreviewExplorer})
         Me._rootLayout.SuspendLayout()
         Me._pathsPanel.SuspendLayout()
         Me.browserActions.SuspendLayout()
@@ -1084,6 +1147,7 @@ Partial Public Class MainForm
         Me._historyBody.SetRowSpan(Me._gridFrame, 2)
         Me.historyLayout.Controls.Add(Me._historyBody, 0, 1)
         Me.historyLayout.Controls.Add(Me._historyStats, 0, 2)
+        Me._grid.Columns.Add(Me.colIndex)
         Me._grid.Columns.Add(Me.colFileName)
         Me._grid.Columns.Add(Me.colStatus)
         Me._grid.Columns.Add(Me.colAttempts)
@@ -1103,6 +1167,7 @@ Partial Public Class MainForm
         Me.settingsLayout.Controls.Add(Me.settingsActions, 0, 1)
         Me.settingsLayout.Controls.Add(Me._properties, 0, 2)
         Me._preview.ContextMenuStrip = Me.previewMenu
+        Me._historyPreview.ContextMenuStrip = Me.historyPreviewMenu
         Me._grid.ContextMenuStrip = Me.historyMenu
         Me._rootLayout.TabIndex = 0
         Me._pathsPanel.TabIndex = 0

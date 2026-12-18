@@ -318,6 +318,21 @@ Namespace Theming
     ''' <summary>Provides a dark-themed data grid with custom column sizing.</summary>
     Public Class DarkDataGridView
         Inherits DataGridView
+        ''' <summary>Raised for unmodified Home, End and Delete keys before native cell navigation.</summary>
+        Friend Event NavigationCommand As KeyEventHandler
+
+        ''' <summary>Offers history navigation commands to the owning form before the grid handles them.</summary>
+        ''' <param name="msg">The Windows keyboard message.</param>
+        ''' <param name="keyData">The key and modifier flags.</param>
+        ''' <returns>True when the owner consumed the key.</returns>
+        Protected Overrides Function ProcessCmdKey(ByRef msg As Message, keyData As Keys) As Boolean
+            If Not Me.IsCurrentCellInEditMode AndAlso (keyData = Keys.Home OrElse keyData = Keys.End OrElse keyData = Keys.Delete) Then
+                Dim args As New KeyEventArgs(keyData)
+                RaiseEvent NavigationCommand(Me, args)
+                If args.Handled Then Return True
+            End If
+            Return MyBase.ProcessCmdKey(msg, keyData)
+        End Function
         ''' <summary>The grid column currently being resized with the mouse, or Nothing when no resize is active.</summary>
         Private resizingColumn As DataGridViewColumn
         ''' <summary>The pointer's horizontal coordinate at the beginning of a grid column resize.</summary>

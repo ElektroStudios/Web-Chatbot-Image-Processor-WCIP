@@ -7,6 +7,7 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports System.Linq
 Imports System.Threading
+Imports System.Threading.Tasks
 Imports System.IO.Hashing
 Imports System.Security.Cryptography
 Imports WebChatbotImageProcessor
@@ -36,6 +37,98 @@ Public NotInheritable Class HistoryStoreTests
     Public Sub BatchUpdatesAndResetAreAtomic()
         TestWorkspace.Run(AddressOf BatchAndReset)
     End Sub
+
+    ''' <summary>Verifies repeated manual commits preserve the reserved job's last persisted state and later automatic updates retain manual changes.</summary>
+    <Fact>
+    Public Async Function ManualChangesPreserveActiveJobAndLaterQueueCommitsAsync() As Task
+        Dim local As String = Directory.CreateTempSubdirectory("wcip-history-").FullName
+        Try
+            Dim historyPath As String = Path.Combine(local, "history.json")
+            Dim entries As New List(Of ImageJob) From {
+                New ImageJob With {.FilePath = "active.png", .Status = JobStatus.Pending},
+                New ImageJob With {.FilePath = "first.png"},
+                New ImageJob With {.FilePath = "second.png"}}
+            JsonStore.Write(historyPath, entries)
+            Dim store As New HistoryStore(historyPath, ChatProvider.ChatGPT)
+            Dim active As ImageJob = store.Jobs(0)
+            Await store.UpdateAsync(active, JobStatus.Submitted, "Waiting for response.").ConfigureAwait(False)
+            active.DownloadPath = "not-yet-committed.png"
+            active.Attempts = 2
+            Dim first As ImageJob = store.Jobs(1)
+            Dim second As ImageJob = store.Jobs(2)
+            Await store.UpdateManyAsync({first}, JobStatus.Completed, "Manually marked Completed").ConfigureAwait(False)
+            Await store.UpdateManyAsync({second}, JobStatus.Rejected, "Manually marked Rejected").ConfigureAwait(False)
+            Dim saved As List(Of ImageJob) = JsonStore.Read(historyPath, New List(Of ImageJob)())
+            Assert.Same(active, store.Jobs(0))
+            Assert.Equal(JobStatus.Submitted, saved(0).Status)
+            Assert.Equal("", saved(0).DownloadPath)
+            Assert.Equal(0, saved(0).Attempts)
+            Assert.Equal(JobStatus.Completed, saved(1).Status)
+            Assert.Equal(JobStatus.Rejected, saved(2).Status)
+            Assert.Equal("not-yet-committed.png", active.DownloadPath)
+            Await store.UpdateAsync(active, JobStatus.Generated, "Image generated.").ConfigureAwait(False)
+            saved = JsonStore.Read(historyPath, New List(Of ImageJob)())
+            Assert.Equal(JobStatus.Generated, saved(0).Status)
+            Assert.Equal(active.DownloadPath, saved(0).DownloadPath)
+            Assert.Equal(2, saved(0).Attempts)
+            Assert.Equal(JobStatus.Completed, saved(1).Status)
+            Assert.Equal(JobStatus.Rejected, saved(2).Status)
+        Finally
+            Directory.Delete(local, True)
+        End Try
+    End Function
+
+    ''' <summary>Verifies selective history deletion is persisted and backed up without touching source or generated image files.</summary>
+    <Fact>
+    Public Async Function RemoveHistoryRecordsPreservesFilesAndCreatesBackupAsync() As Task
+        Dim local As String = Directory.CreateTempSubdirectory("wcip-delete-").FullName
+        Try
+            Dim historyPath As String = Path.Combine(local, "history.json")
+            Dim source As String = Path.Combine(local, "source.png")
+            Dim download As String = Path.Combine(local, "download.png")
+            File.WriteAllText(source, "source")
+            File.WriteAllText(download, "download")
+            Dim entries As New List(Of ImageJob) From {
+                New ImageJob With {.FilePath = source, .DownloadPath = download},
+                New ImageJob With {.FilePath = "old-folder.png"},
+                New ImageJob With {.FilePath = "keep.png"}}
+            JsonStore.Write(historyPath, entries)
+            Dim store As New HistoryStore(historyPath, ChatProvider.MetaAI)
+            Dim retained As ImageJob = store.Jobs(2)
+            Dim removed As List(Of ImageJob) = Await store.RemoveManyAsync({store.Jobs(0), store.Jobs(1)}).ConfigureAwait(False)
+            Assert.Equal(2, removed.Count)
+            Assert.Same(retained, Assert.Single(store.Jobs))
+            Assert.Equal("keep.png", Assert.Single(JsonStore.Read(historyPath, New List(Of ImageJob)())).FilePath)
+            Assert.Equal("source", File.ReadAllText(source))
+            Assert.Equal("download", File.ReadAllText(download))
+            Dim backup As String = Assert.Single(Directory.GetFiles(Path.Combine(local, "backups"), "*.json"))
+            Assert.Equal(3, JsonStore.Read(backup, New List(Of ImageJob)()).Count)
+        Finally
+            Directory.Delete(local, True)
+        End Try
+    End Function
+
+    ''' <summary>Verifies a failed deletion write leaves the previous history and live records intact.</summary>
+    <Fact>
+    Public Async Function FailedHistoryDeletionDoesNotPublishAsync() As Task
+        Dim local As String = Directory.CreateTempSubdirectory("wcip-delete-failed-").FullName
+        Try
+            Dim historyPath As String = Path.Combine(local, "history.json")
+            Dim entries As New List(Of ImageJob) From {New ImageJob With {.FilePath = "keep.png"}}
+            JsonStore.Write(historyPath, entries)
+            Dim store As New HistoryStore(historyPath, ChatProvider.MetaAI)
+            Dim selected As ImageJob = store.Jobs(0)
+            Dim before As String = File.ReadAllText(historyPath)
+            Directory.CreateDirectory($"{historyPath}.tmp")
+            Await Assert.ThrowsAnyAsync(Of Exception)(Async Function() As Task
+                                                         Await store.RemoveManyAsync({selected}).ConfigureAwait(False)
+                                                     End Function).ConfigureAwait(False)
+            Assert.Same(selected, Assert.Single(store.Jobs))
+            Assert.Equal(before, File.ReadAllText(historyPath))
+        Finally
+            Directory.Delete(local, True)
+        End Try
+    End Function
 
     ''' <summary>Checks cancellation leaves persisted history intact.</summary>
     <Fact>

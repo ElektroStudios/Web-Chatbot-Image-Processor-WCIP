@@ -2,6 +2,7 @@ Imports System
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading.Tasks
+Imports System.Runtime.ExceptionServices
 Imports System.Drawing
 Imports System.IO
 Imports System.Diagnostics
@@ -112,6 +113,7 @@ Partial Public Class MainForm
         Me.SetProviderLogo(Me._provider)
         Me.ConfigureTabFocusMemory()
         AddHandler Me._grid.SelectionChanged, AddressOf Me.HistorySelectionChanged
+        AddHandler Me._grid.NavigationCommand, AddressOf Me.HistoryNavigationKey
         Me.UpdateHistoryActions()
     End Sub
 
@@ -123,7 +125,7 @@ Partial Public Class MainForm
         MyBase.OnLoad(e)
         If Me._runtimeInitialized OrElse LicenseManager.UsageMode = LicenseUsageMode.Designtime OrElse Me.DesignMode Then Return
         Me._runtimeInitialized = True
-        Me.Text = $"Web Chatbot Image Processor (WCIP) v{My.Application.Info.Version} ({If(Environment.Is64BitProcess, "64-bit", "32-bit")})"
+        Me.Text = $"Web Chatbot Image Processor (WCIP) v{My.Application.Info.Version.ToString(3)} ({If(Environment.Is64BitProcess, "64-bit", "32-bit")})"
         Me.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)
         Directory.CreateDirectory(AppPaths.Root)
         Try
@@ -281,7 +283,6 @@ Partial Public Class MainForm
         help.SetToolTip(Me._historyShowOriginal, "Show the original image, including a moved original when available.")
         help.SetToolTip(Me._historyShowGenerated, "Show the downloaded AI-generated image.")
         help.SetToolTip(Me._historyShowComparison, "Compare the original and AI-generated images by dragging the reveal divider.")
-        help.SetToolTip(Me._historyPreview, "Drag the divider to compare images. Double-click either visible image to open its file in the registered editor.")
     End Sub
 
     ''' <summary>Updates the history actions and preview when the actual selected rows change.</summary>
@@ -296,10 +297,14 @@ Partial Public Class MainForm
     ''' <summary>Recalculates the enabled state of history actions from selection, conversation URLs and application activity.</summary>
     Private Sub UpdateHistoryActions()
         ' A current cell alone is not a selection. Use the actual selected row state.
-        Dim canChange As Boolean = Not Me._active AndAlso Not Me._closing AndAlso Me.CurrentHistoryJob() IsNot Nothing
+        Dim canChange As Boolean = Me.CanChangeHistorySelection(Me.SelectedJobs())
         Me._requeue.Enabled = canChange
         Me._markDone.Enabled = canChange
         Me._markRejected.Enabled = canChange
+        Me.historyRequeue.Enabled = canChange
+        Me.historyMarkDone.Enabled = canChange
+        Me.historyMarkRejected.Enabled = canChange
+        Me.historyDelete.Enabled = canChange
         Me._openChat.Enabled = Not Me._closing AndAlso Not Me._openingConversations AndAlso Me.HasSelectedConversationUrl()
     End Sub
 
@@ -338,8 +343,11 @@ Partial Public Class MainForm
         AddHandler Me._clearLog.Click, Sub() Me.ClearActivityLog()
         AddHandler Me._logAutoScroll.CheckedChanged, AddressOf Me.LogAutoScrollChanged
         AddHandler Me._grid.ColumnHeaderMouseClick, AddressOf Me.HistoryHeaderClick
+        Me.colIndex.DefaultCellStyle.Format = "N0"
+        Me.colIndex.DefaultCellStyle.FormatProvider = System.Globalization.CultureInfo.InvariantCulture
         Me.colAttempts.DefaultCellStyle.Format = "N0"
         Me.colAttempts.DefaultCellStyle.FormatProvider = System.Globalization.CultureInfo.InvariantCulture
+        AddHandler Me._grid.KeyPress, AddressOf Me.HistoryFileKeyPress
         AddHandler Me._grid.CellFormatting, AddressOf Me.HistoryCellFormatting
         AddHandler Me._grid.MouseDown, AddressOf Me.HistoryMouseDown
         AddHandler Me._preview.SizeChanged, Sub() Me.SchedulePreviewRefresh()
@@ -469,26 +477,35 @@ Partial Public Class MainForm
     ''' <returns>A task that represents completion of the asynchronous operation.</returns>
     Private Async Function ExecuteAsync(action As Func(Of CancellationToken, Task), cts As CancellationTokenSource, showErrorDialog As Boolean) As Task
         Try
-            If Me._queueActive AndAlso Me._preventSystemSleep.Checked Then
-                Await QueueSleepPrevention.RunAsync(action, cts.Token, AddressOf Me.Log).ConfigureAwait(True)
-            Else
-                Await action(cts.Token).ConfigureAwait(True)
+            Try
+                If Me._queueActive AndAlso Me._preventSystemSleep.Checked Then
+                    Await QueueSleepPrevention.RunAsync(action, cts.Token, AddressOf Me.Log).ConfigureAwait(True)
+                Else
+                    Await action(cts.Token).ConfigureAwait(True)
+                End If
+            Catch ex As OperationCanceledException
+                Me.Log("Operation cancelled.")
+                Me._status.Text = Me.CancelledQueueStatus()
+            Catch ex As Microsoft.Playwright.PlaywrightException When cts.IsCancellationRequested AndAlso Not Me._web.IsOpen
+                Me.Log("Operation cancelled; browser closed during a Playwright operation. " & ex.Message)
+                Me._status.Text = Me.CancelledQueueStatus()
+            Catch ex As Exception
+                Me.Log("ERROR: " & ex.ToString())
+                Me._status.Text = "Stopped: " & ex.Message
+                If Not Me._closing AndAlso showErrorDialog Then MessageBox.Show(Me, ex.Message, Me.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            End Try
+            If Me._queueActive Then
+                Me._queueHistoryReady = False
+                Await Me.WaitForManualHistoryAsync().ConfigureAwait(True)
             End If
-        Catch ex As OperationCanceledException
-            Me.Log("Operation cancelled.")
-            Me._status.Text = Me.CancelledQueueStatus()
-        Catch ex As Microsoft.Playwright.PlaywrightException When cts.IsCancellationRequested AndAlso Not Me._web.IsOpen
-            Me.Log("Operation cancelled; browser closed during a Playwright operation. " & ex.Message)
-            Me._status.Text = Me.CancelledQueueStatus()
-        Catch ex As Exception
-            Me.Log("ERROR: " & ex.ToString())
-            Me._status.Text = "Stopped: " & ex.Message
-            If Not Me._closing AndAlso showErrorDialog Then MessageBox.Show(Me, ex.Message, Me.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning)
         Finally
             cts.Dispose()
             Me._cts = Nothing
             Dim wasQueue As Boolean = Me._queueActive
             Me._queueActive = False
+            Me._queueHistoryReady = False
+            Me._activeHistoryJobKey = ""
+            Me._admittedHistoryJobs = Nothing
             Me._scanActive = False
             If wasQueue AndAlso Not String.IsNullOrEmpty(Me._previewPath) AndAlso Not Me._fileLabel.Text.StartsWith("Last queue image: ", StringComparison.Ordinal) Then
                 Me._fileLabel.Text = "Last queue image: " & Me._fileLabel.Text
@@ -709,10 +726,11 @@ Partial Public Class MainForm
     ''' <summary>Keeps an unavailable source record pending or move-pending and removes it from the current run without submitting a request.</summary>
     ''' <param name="job">The history record associated with the source image.</param>
     ''' <param name="reason">The diagnostic reason why the source image cannot be processed.</param>
-    Private Sub SkipUnavailableSource(job As ImageJob, reason As String)
+    ''' <returns>A task that completes after the history update.</returns>
+    Private Async Function SkipUnavailableSourceAsync(job As ImageJob, reason As String) As Task
         ' Retain the historical record and leave it pending for a future scan.
         ' Remove it only from this run's collection; no submission was made.
-        Me._history.Update(job, If(job.Status = JobStatus.MovePending, JobStatus.MovePending, JobStatus.Pending), reason)
+        Await Me.PersistHistoryJobAsync(job, If(job.Status = JobStatus.MovePending, JobStatus.MovePending, JobStatus.Pending), reason).ConfigureAwait(True)
         Me._currentJobs.Remove(job)
         If String.Equals(Me._preview.AccessibleDescription, job.ProcessingPath, StringComparison.OrdinalIgnoreCase) Then
             Me.CancelPreview()
@@ -723,7 +741,7 @@ Partial Public Class MainForm
         End If
         Me.Log($"SKIPPED: {job.ProcessingPath} — {reason}")
         Me.RefreshHistory()
-    End Sub
+    End Function
 
     ''' <summary>Discovers pending jobs and coordinates preparation, submission, response monitoring, download and optional original moves until the queue ends or stops.</summary>
     ''' <param name="token">The cancellation token used to observe a request to stop the operation.</param>
@@ -750,7 +768,9 @@ Partial Public Class MainForm
             Me.RefreshHistory()
         End If
         Dim pending As List(Of ImageJob) = HistoryStore.GetQueueJobs(Me._currentJobs, Me._settings.AutoDownload)
+        Me._admittedHistoryJobs = pending
         Me.RegisterQueueStatistics(pending)
+        Me._queueHistoryReady = True
         Me.RefreshHistory()
         If pending.Count = 0 Then
             Dim reviewCount As Integer = Enumerable.Count(Me._currentJobs, Function(j As ImageJob) j.SequenceRequiresReview AndAlso j.Status <> JobStatus.Completed AndAlso j.Status <> JobStatus.Rejected)
@@ -763,7 +783,14 @@ Partial Public Class MainForm
             Return
         End If
         Dim firstJob As Boolean = True
-        For Each job As ImageJob In pending
+        For index As Integer = 0 To pending.Count - 1
+            token.ThrowIfCancellationRequested()
+            Await Me.WaitForManualHistoryAsync().ConfigureAwait(True)
+            token.ThrowIfCancellationRequested()
+            Dim job As ImageJob = pending(index)
+            If job Is Nothing OrElse Not job.IsQueueEligible(Me._settings.AutoDownload) Then Continue For
+            Me._activeHistoryJobKey = JobKey(job)
+            Me.UpdateHistoryActions()
             ' Temporary errors and response timeouts consume the same per-image retry budget.
             Dim retries As Integer = 0
             ' The automatic follow-up is sent at most once per image and run.
@@ -774,7 +801,7 @@ Partial Public Class MainForm
                 Dim sourcePath As String = job.ProcessingPath
                 Dim needsMove As Boolean = job.RequiresOriginalMove(Me._settings.MoveOriginals)
                 If Not File.Exists(sourcePath) Then
-                    Me.SkipUnavailableSource(job, "Source file is missing or inaccessible. No request sent.")
+                    Await Me.SkipUnavailableSourceAsync(job, "Source file is missing or inaccessible. No request sent.").ConfigureAwait(True)
                     Exit Do
                 End If
                 If job.Status = JobStatus.MovePending Then
@@ -783,28 +810,28 @@ Partial Public Class MainForm
                             Dim moved As Boolean = Await Me.TryMoveOriginalAsync(job, token).ConfigureAwait(True)
                             If Not moved Then Return
                         End If
-                        Me._history.Update(job, JobStatus.Completed, "Downloaded.")
+                        Await Me.PersistHistoryJobAsync(job, JobStatus.Completed, "Downloaded.").ConfigureAwait(True)
                         Me.RefreshHistory()
                         Exit Do
                     End If
                     If job.SequenceResults IsNot Nothing AndAlso job.SequenceResults.Count > 0 Then
                         job.SequenceRequiresReview = True
-                        Me._history.Update(job, JobStatus.Failed, "Sequence download is missing. Review the conversation before requeueing.")
+                        Await Me.PersistHistoryJobAsync(job, JobStatus.Failed, "Sequence download is missing. Review the conversation before requeueing.").ConfigureAwait(True)
                         Me.RefreshHistory()
                         Exit Do
                     End If
                     If job.SafeAlternativeGenerated Then
-                        Me._history.Update(job, JobStatus.Generated, "Previously downloaded safe alternative is missing. Download manually from the conversation.")
+                        Await Me.PersistHistoryJobAsync(job, JobStatus.Generated, "Previously downloaded safe alternative is missing. Download manually from the conversation.").ConfigureAwait(True)
                         Me.Log("WARNING: " & job.FileName & " — " & job.Detail)
                         Me.RefreshHistory()
                         Exit Do
                     End If
-                    Me._history.Update(job, JobStatus.Pending, "Previously downloaded file is missing; retrying processing.")
+                    Await Me.PersistHistoryJobAsync(job, JobStatus.Pending, "Previously downloaded file is missing; retrying processing.").ConfigureAwait(True)
                 End If
                 If needsMove Then
                     Dim target As String = Path.Combine(Path.GetFullPath(Me._settings.ProcessedDirectory), job.FileName)
                     If File.Exists(target) OrElse Directory.Exists(target) Then
-                        Me._history.Update(job, JobStatus.Failed, "Cannot move original: destination already exists: " & target)
+                        Await Me.PersistHistoryJobAsync(job, JobStatus.Failed, "Cannot move original: destination already exists: " & target).ConfigureAwait(True)
                         Me.Log("ERROR: " & job.Detail)
                         Me._status.Text = "Queue stopped: " & job.Detail
                         Return
@@ -813,7 +840,7 @@ Partial Public Class MainForm
                 Me.ShowProcessingPreview(job)
                 token.ThrowIfCancellationRequested()
                 If Not File.Exists(sourcePath) Then
-                    Me.SkipUnavailableSource(job, "Source file is missing or inaccessible. No request sent.")
+                    Await Me.SkipUnavailableSourceAsync(job, "Source file is missing or inaccessible. No request sent.").ConfigureAwait(True)
                     Exit Do
                 End If
                 If firstJob Then
@@ -825,7 +852,7 @@ Partial Public Class MainForm
                     Await Me.NewConversationAsync(token).ConfigureAwait(True)
                 End If
                 If Await Me._web.CheckQuotaAsync().ConfigureAwait(True) Then
-                    Me._history.Update(job, JobStatus.QuotaExceeded, "Visible quota message before submission.")
+                    Await Me.PersistHistoryJobAsync(job, JobStatus.QuotaExceeded, "Visible quota message before submission.").ConfigureAwait(True)
                     Me.Log("QUOTAEXCEEDED: " & job.FileName & " — " & job.Detail)
                     Await Me.WaitForQuotaRetryAsync(token).ConfigureAwait(True)
                     Continue Do
@@ -835,37 +862,40 @@ Partial Public Class MainForm
                 Dim beforeResponses As Integer
                 Dim beforeUsers As Integer
                 Dim sourceStream As FileStream = Nothing
+                Dim sourceError As String = Nothing
                 ' File.Exists alone is not sufficient: the file can disappear before OpenRead.
                 Try
                     sourceStream = New FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read)
                 Catch ex As FileNotFoundException
-                    Me.SkipUnavailableSource(job, "Source file no longer exists. No request sent.")
-                    Exit Do
+                    sourceError = "Source file no longer exists. No request sent."
                 Catch ex As DirectoryNotFoundException
-                    Me.SkipUnavailableSource(job, "Source directory no longer exists. No request sent.")
-                    Exit Do
+                    sourceError = "Source directory no longer exists. No request sent."
                 Catch ex As IOException
-                    Me.SkipUnavailableSource(job, "Cannot read source file. No request sent. " & ex.Message)
-                    Exit Do
+                    sourceError = "Cannot read source file. No request sent. " & ex.Message
                 Catch ex As UnauthorizedAccessException
-                    Me.SkipUnavailableSource(job, "Access to source file denied. No request sent.")
-                    Exit Do
+                    sourceError = "Access to source file denied. No request sent."
                 End Try
+                If sourceError IsNot Nothing Then
+                    Await Me.SkipUnavailableSourceAsync(job, sourceError).ConfigureAwait(True)
+                    Exit Do
+                End If
                 ' On Windows, keep a read-only handle (no write/delete sharing) until
                 ' Playwright has attached the file. Release it before sending/waiting.
                 Using sourceStream
-                    Dim actualHash As String
+                    Dim actualHash As String = Nothing
                     Try
                         actualHash = Await Task.Run(Function() HistoryStore.Hash(sourceStream, token), token).ConfigureAwait(True)
                     Catch ex As IOException
-                        Me.SkipUnavailableSource(job, "Cannot hash source file. No request sent. " & ex.Message)
-                        Exit Do
+                        sourceError = "Cannot hash source file. No request sent. " & ex.Message
                     Catch ex As UnauthorizedAccessException
-                        Me.SkipUnavailableSource(job, "Access to source file denied. No request sent.")
-                        Exit Do
+                        sourceError = "Access to source file denied. No request sent."
                     End Try
+                    If sourceError IsNot Nothing Then
+                        Await Me.SkipUnavailableSourceAsync(job, sourceError).ConfigureAwait(True)
+                        Exit Do
+                    End If
                     If Not String.Equals(job.ContentHash, actualHash, StringComparison.OrdinalIgnoreCase) Then
-                        Me._history.Update(job, JobStatus.Failed, "Source changed after scan. Start the queue again to rescan.")
+                        Await Me.PersistHistoryJobAsync(job, JobStatus.Failed, "Source changed after scan. Start the queue again to rescan.").ConfigureAwait(True)
                         Me._status.Text = "Source changed. Queue stopped."
                         Return
                     End If
@@ -878,7 +908,7 @@ Partial Public Class MainForm
                     Await Me._web.PrepareAsync(sourcePath, Me._settings.Prompt, token).ConfigureAwait(True)
                 End Using
                 If Await Me._web.CheckQuotaAsync().ConfigureAwait(True) Then
-                    Me._history.Update(job, JobStatus.QuotaExceeded, "Visible quota message after attachment, before submission.")
+                    Await Me.PersistHistoryJobAsync(job, JobStatus.QuotaExceeded, "Visible quota message after attachment, before submission.").ConfigureAwait(True)
                     Me.Log("QUOTAEXCEEDED: " & job.FileName & " — " & job.Detail)
                     Await Me.WaitForQuotaRetryAsync(token).ConfigureAwait(True)
                     Continue Do
@@ -887,26 +917,30 @@ Partial Public Class MainForm
                 job.Attempts += 1
                 job.ConversationUrl = Me._web.CurrentUrl
                 ' Record submission before sending; unfinished jobs are eligible on the next explicit start.
-                Me._history.Update(job, JobStatus.Sending, "About to submit to " & Me._provider.ToString() & ".")
+                Await Me.PersistHistoryJobAsync(job, JobStatus.Sending, "About to submit to " & Me._provider.ToString() & ".").ConfigureAwait(True)
                 Me.RefreshHistory()
                 Dim result As GenerationResult = Nothing
+                Dim submissionError As ExceptionDispatchInfo = Nothing
                 Try
                     Await Me._web.SendAsync(token).ConfigureAwait(True)
                     Me._turns += 1
                     Me._imageRequests += 1
                     job.ConversationUrl = Me._web.CurrentUrl
-                    Me._history.Update(job, JobStatus.Submitted, "Waiting for " & Me._provider.ToString() & ".")
+                    Await Me.PersistHistoryJobAsync(job, JobStatus.Submitted, "Waiting for " & Me._provider.ToString() & ".").ConfigureAwait(True)
                     Me.RefreshHistory()
                     Me._status.Text = $"Generating {job.FileName} — conversation {DisplayFormatting.Number(Me._imageRequests)}/{DisplayFormatting.Number(Me._settings.MaxImagesPerConversation)}"
                     Me.Log("Prompt submitted. Monitoring latest response.")
                     result = Await Me._web.WaitForResultAsync(beforeResponses, beforeUsers, token).ConfigureAwait(True)
                     job.ConversationUrl = Me._web.CurrentUrl
-                    Me.RecordResult(job, result)
+                    Await Me.RecordResultAsync(job, result).ConfigureAwait(True)
                 Catch ex As Exception
-                    job.ConversationUrl = Me._web.CurrentUrl
-                    Me._history.Update(job, JobStatus.Failed, "Submission or response failed: " & ex.Message)
-                    Throw
+                    submissionError = ExceptionDispatchInfo.Capture(ex)
                 End Try
+                If submissionError IsNot Nothing Then
+                    job.ConversationUrl = Me._web.CurrentUrl
+                    Await Me.PersistHistoryJobAsync(job, JobStatus.Failed, $"Submission or response failed: {submissionError.SourceException.Message}").ConfigureAwait(True)
+                    submissionError.Throw()
+                End If
                 Me.Log(ResultLabel(result) & ": " & job.FileName & " — " & result.Detail)
                 Me.RefreshHistory()
                 ' Automatic follow-up: one extra message with the user's own instructions,
@@ -927,7 +961,7 @@ Partial Public Class MainForm
                     Case JobStatus.QuotaExceeded
                         If followUpUsed Then
                             ' A quota warning after a rejection does not authorize resending the rejected image.
-                            Me._history.Update(job, JobStatus.Rejected, rejectionDetail & Environment.NewLine & "Quota exhausted during follow-up: " & result.Detail)
+                            Await Me.PersistHistoryJobAsync(job, JobStatus.Rejected, rejectionDetail & Environment.NewLine & "Quota exhausted during follow-up: " & result.Detail).ConfigureAwait(True)
                             Await Me.WaitForQuotaRetryAsync(token).ConfigureAwait(True)
                             Exit Do
                         End If
@@ -951,30 +985,34 @@ Partial Public Class MainForm
                         Dim exhaustionDetail As String = If(followUpUsed,
                             "No original request retry after a follow-up.",
                             $"Retry limit reached ({DisplayFormatting.Number(retries)}/{DisplayFormatting.Number(Me._settings.MaxTemporaryRetries)}).")
-                        Me._history.Update(job, JobStatus.Failed, exhaustionDetail & " " & result.Detail)
+                        Await Me.PersistHistoryJobAsync(job, JobStatus.Failed, exhaustionDetail & " " & result.Detail).ConfigureAwait(True)
                         Me.Log($"FAILED: {job.FileName} — {failureReason}; {exhaustionDetail} Continuing with the next image.")
                     Case JobStatus.Rejected
                         ' Final rejection (the optional single follow-up, if any, was already
                         ' tried above): advance to the next file.
                     Case JobStatus.Completed
                         If Me._settings.AutoDownload Then
+                            Dim downloadError As Exception = Nothing
                             Try
                                 If result.Response Is Nothing Then Throw New InvalidOperationException("The generated response is not available for download.")
                                 Me.Log("Starting automatic download: " & job.FileName)
                                 job.DownloadPath = Await Me._web.DownloadFullSizeAsync(result.Response, job.FilePath, token).ConfigureAwait(True)
                                 If Not HasSavedDownload(job) Then Throw New IOException("The downloaded file is missing or empty.")
-                                Me._history.Update(job, If(needsMove AndAlso Not job.SafeAlternativeGenerated, JobStatus.MovePending, JobStatus.Completed), "Downloaded.")
+                                Await Me.PersistHistoryJobAsync(job, If(needsMove AndAlso Not job.SafeAlternativeGenerated, JobStatus.MovePending, JobStatus.Completed), "Downloaded.").ConfigureAwait(True)
                                 Me.Log("DOWNLOADED: " & job.FileName)
                             Catch ex As Exception
-                                Me._history.Update(job, If(job.SafeAlternativeGenerated, JobStatus.Generated, JobStatus.Failed), "Automatic download failed or cancelled: " & ex.Message)
+                                downloadError = ex
+                            End Try
+                            If downloadError IsNot Nothing Then
+                                Await Me.PersistHistoryJobAsync(job, If(job.SafeAlternativeGenerated, JobStatus.Generated, JobStatus.Failed), $"Automatic download failed or cancelled: {downloadError.Message}").ConfigureAwait(True)
                                 Me.Log("ERROR: " & job.FileName & " — " & job.Detail)
                                 Me._status.Text = "Download failed. Queue stopped: " & job.FileName
                                 Return
-                            End Try
+                            End If
                             If needsMove AndAlso Not job.SafeAlternativeGenerated Then
                                 Dim moved As Boolean = Await Me.TryMoveOriginalAsync(job, token).ConfigureAwait(True)
                                 If Not moved Then Return
-                                Me._history.Update(job, JobStatus.Completed, "Downloaded.")
+                                Await Me.PersistHistoryJobAsync(job, JobStatus.Completed, "Downloaded.").ConfigureAwait(True)
                             End If
                         Else
                             Me.Log("Automatic download disabled: " & job.FileName & " remains Generated, not Completed.")
@@ -1029,19 +1067,20 @@ Partial Public Class MainForm
     ''' <summary>Copies a classified browser generation outcome into the job's persistent history state.</summary>
     ''' <param name="job">The history record associated with the source image.</param>
     ''' <param name="result">The classified generation outcome and associated response information.</param>
-    Private Sub RecordResult(job As ImageJob, result As GenerationResult)
+    ''' <returns>A task that completes after the history update.</returns>
+    Private Async Function RecordResultAsync(job As ImageJob, result As GenerationResult) As Task
         If result.State = JobStatus.Completed AndAlso Me._settings.AutoDownload Then
             ' Do not persist Completed before a requested download actually succeeds.
-            Me._history.Update(job, JobStatus.Generated, "Image generated; waiting for automatic download.")
+            Await Me.PersistHistoryJobAsync(job, JobStatus.Generated, "Image generated; waiting for automatic download.").ConfigureAwait(True)
         ElseIf result.State = JobStatus.Completed Then
-            Me._history.Update(job, JobStatus.Generated, "Image generated; not downloaded automatically.")
+            Await Me.PersistHistoryJobAsync(job, JobStatus.Generated, "Image generated; not downloaded automatically.").ConfigureAwait(True)
         ElseIf result.State = JobStatus.TemporaryError Then
             ' Persist technical failures as Failed while retaining the classified result for retry decisions.
-            Me._history.Update(job, JobStatus.Failed, result.Detail)
+            Await Me.PersistHistoryJobAsync(job, JobStatus.Failed, result.Detail).ConfigureAwait(True)
         Else
-            Me._history.Update(job, result.State, result.Detail)
+            Await Me.PersistHistoryJobAsync(job, result.State, result.Detail).ConfigureAwait(True)
         End If
-    End Sub
+    End Function
 
     ''' <summary>Converts a generation outcome into the corresponding activity log label.</summary>
     ''' <param name="result">The classified generation outcome and associated response information.</param>
@@ -1076,7 +1115,8 @@ Partial Public Class MainForm
         Dim beforeUsers As Integer = Await Me._web.UserTurnCountAsync().ConfigureAwait(True)
         Dim unexpectedUsers As Boolean = If(Me._settings.Definition.Workflow = ProviderWorkflow.ChatGPT, beforeUsers > Me._turns, beforeUsers <> Me._turns)
         If beforeResponses <> Me._turns OrElse unexpectedUsers Then Throw New InvalidOperationException("Conversation changed unexpectedly. Do not send messages manually while queue is running.")
-        Dim followUpResult As GenerationResult
+        Dim followUpResult As GenerationResult = Nothing
+        Dim followUpError As ExceptionDispatchInfo = Nothing
         Try
             If Await Me._web.CheckQuotaAsync().ConfigureAwait(True) Then
                 Return New GenerationResult With {.State = JobStatus.QuotaExceeded, .Detail = "Visible quota message before preparing the follow-up."}
@@ -1105,24 +1145,27 @@ Partial Public Class MainForm
             End If
             token.ThrowIfCancellationRequested()
             job.Attempts += 1
-            Me._history.Update(job, JobStatus.Sending, "About to submit the follow-up to " & Me._provider.ToString() & ".")
+            Await Me.PersistHistoryJobAsync(job, JobStatus.Sending, "About to submit the follow-up to " & Me._provider.ToString() & ".").ConfigureAwait(True)
             Me.RefreshHistory()
             Await Me._web.SendAsync(token, textOnlyFollowUp:=Not reattach, expectedImagePath:=If(reattach, sourcePath, Nothing)).ConfigureAwait(True)
             Me._turns += 1
             job.ConversationUrl = Me._web.CurrentUrl
-            Me._history.Update(job, JobStatus.Submitted, "Follow-up sent. Waiting for " & Me._provider.ToString() & ".")
+            Await Me.PersistHistoryJobAsync(job, JobStatus.Submitted, "Follow-up sent. Waiting for " & Me._provider.ToString() & ".").ConfigureAwait(True)
             Me.RefreshHistory()
             Me._status.Text = "Waiting for the follow-up response — " & job.FileName
             followUpResult = Await Me._web.WaitForResultAsync(beforeResponses, beforeUsers, token).ConfigureAwait(True)
             job.ConversationUrl = Me._web.CurrentUrl
         Catch ex As Exception
-            job.ConversationUrl = Me._web.CurrentUrl
-            Me._history.Update(job, JobStatus.Failed, "Follow-up preparation, submission or response failed: " & ex.Message)
-            Throw
+            followUpError = ExceptionDispatchInfo.Capture(ex)
         End Try
+        If followUpError IsNot Nothing Then
+            job.ConversationUrl = Me._web.CurrentUrl
+            Await Me.PersistHistoryJobAsync(job, JobStatus.Failed, $"Follow-up preparation, submission or response failed: {followUpError.SourceException.Message}").ConfigureAwait(True)
+            followUpError.Throw()
+        End If
         ' Preserve the technical failure classification. The queue handles it as Failed
         ' without resubmitting the original image after a rejection follow-up.
-        Me.RecordResult(job, followUpResult)
+        Await Me.RecordResultAsync(job, followUpResult).ConfigureAwait(True)
         Return followUpResult
     End Function
 
@@ -1144,6 +1187,7 @@ Partial Public Class MainForm
     ''' <param name="token">The cancellation token used to observe a request to stop the operation.</param>
     ''' <returns>A task whose result indicates whether the move requirement was satisfied.</returns>
     Private Async Function TryMoveOriginalAsync(job As ImageJob, token As CancellationToken) As Task(Of Boolean)
+        Dim moveError As Exception = Nothing
         Try
             If Not HasSavedDownload(job) Then Throw New IOException("The downloaded image is missing or empty.")
             Dim target As String = Path.Combine(Path.GetFullPath(Me._settings.ProcessedDirectory), job.FileName)
@@ -1166,11 +1210,12 @@ Partial Public Class MainForm
         Catch ex As OperationCanceledException
             Throw
         Catch ex As Exception
-            Me._history.Update(job, JobStatus.MovePending, "Downloaded, but could not move original: " & ex.Message)
-            Me.Log("ERROR: " & job.FileName & " — " & job.Detail)
-            Me._status.Text = "Queue stopped: " & job.Detail
-            Return False
+            moveError = ex
         End Try
+        Await Me.PersistHistoryJobAsync(job, JobStatus.MovePending, $"Downloaded, but could not move original: {moveError.Message}").ConfigureAwait(True)
+        Me.Log("ERROR: " & job.FileName & " — " & job.Detail)
+        Me._status.Text = "Queue stopped: " & job.Detail
+        Return False
     End Function
 
     ''' <summary>Refreshes the history grid, aggregate counts and history action state.</summary>
@@ -1213,31 +1258,39 @@ Partial Public Class MainForm
     End Function
 
     ''' <summary>Begins a batch history state update for the selected records without blocking the UI thread.</summary>
-    ''' <param name="state">The processing state to assign to the selected history records.</param>
-    Private Sub ChangeSelected(state As JobStatus)
-        If Me._active OrElse Me._closing Then Return
+    ''' <param name="state">The processing state, or Nothing to remove the selected history records.</param>
+    Private Sub ChangeSelected(state As JobStatus?)
         Me.GuardSync(Sub()
                          Dim jobs As List(Of ImageJob) = Me.SelectedJobs()
-                         If jobs.Count = 0 Then Return
-                         If state = JobStatus.Pending AndAlso jobs.Exists(Function(j As ImageJob) j.Status = JobStatus.QuotaExceeded) Then
+                         If Not Me.CanChangeHistorySelection(jobs) Then Return
+                         Dim store As HistoryStore = Me._history
+                         If store Is Nothing Then Return
+                         If state.HasValue AndAlso state.Value = JobStatus.Pending AndAlso jobs.Exists(Function(j As ImageJob) j.Status = JobStatus.QuotaExceeded) Then
                              If MessageBox.Show(Me, "Only requeue after your chatbot quota has reset. Confirm quota is available?", Me.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
                          End If
-                         If state = JobStatus.Pending Then
+                         If state.HasValue AndAlso state.Value = JobStatus.Pending Then
                              Dim sequenceNote As String = If(jobs.Exists(Function(j As ImageJob) j.SequenceResults IsNot Nothing AndAlso j.SequenceResults.Count > 0), Environment.NewLine & "A multi-prompt job restarts at prompt 1. Previous result records are cleared; downloaded files are kept.", "")
                              If MessageBox.Show(Me, $"Requeue {DisplayFormatting.Number(jobs.Count)} selected files? A previously submitted request may already have consumed quota." & sequenceNote, Me.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
                          End If
-                         Me.BeginOperation(Async Function(token As CancellationToken) As Task
-                                               Me._status.Text = $"Updating {DisplayFormatting.Number(jobs.Count)} history entries…"
-                                               Dim replacements As Dictionary(Of ImageJob, ImageJob) = Await Task.Run(Function() Me._history.UpdateMany(jobs, state, $"Manually marked {state}")).ConfigureAwait(True)
-                                               Me.ApplyHistoryReplacements(replacements)
-                                               Me._status.Text = $"Updated {DisplayFormatting.Number(replacements.Count)} history entries."
-                                           End Function)
+                         If Not state.HasValue AndAlso MessageBox.Show(Me, $"Remove {DisplayFormatting.Number(jobs.Count)} selected records from History? Original and downloaded image files will not be deleted. A history backup will be created. Files in the current source folder may be rediscovered by a later scan.", "Remove history records", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
+                         ' Confirmation dialogs pump messages; the queue may have advanced meanwhile.
+                         Dim committed As New HashSet(Of ImageJob)(store.Jobs)
+                         If store IsNot Me._history OrElse Not Me.CanChangeHistorySelection(jobs) OrElse Not committed.IsSupersetOf(jobs) Then
+                             Me.Log("WARNING: History selection changed or includes the active job. No history changes applied.")
+                             Return
+                         End If
+                         If Me._queueActive Then
+                             Me._manualHistoryTask = Me.ApplyManualHistoryChangeAsync(store, jobs, state)
+                         Else
+                             Me.BeginOperation(Function(token As CancellationToken) Me.ApplyManualHistoryChangeAsync(store, jobs, state))
+                         End If
                      End Sub)
     End Sub
 
     ''' <summary>Replaces references to updated history records after the batch persistence operation succeeds.</summary>
     ''' <param name="replacements">The mapping from previous history records to their committed replacement records.</param>
     Private Sub ApplyHistoryReplacements(replacements As Dictionary(Of ImageJob, ImageJob))
+        SynchronizeQueueSlots(Me._admittedHistoryJobs, replacements, Nothing)
         For index As Integer = 0 To Me._currentJobs.Count - 1
             Dim replacement As ImageJob = Nothing
             If replacements.TryGetValue(Me._currentJobs(index), replacement) Then Me._currentJobs(index) = replacement
@@ -1409,6 +1462,7 @@ Partial Public Class MainForm
         Select Case Me._sortProperty
             Case "FilePath" : result = natural.Compare(a.FilePath, b.FilePath)
             Case "DownloadPath" : result = natural.Compare(a.DownloadPath, b.DownloadPath)
+            Case "HistoryIndex" : result = a.HistoryIndex.CompareTo(b.HistoryIndex)
             Case "Attempts" : result = a.Attempts.CompareTo(b.Attempts)
             Case "Updated" : result = a.Updated.CompareTo(b.Updated)
             Case "Status" : result = StringComparer.CurrentCultureIgnoreCase.Compare(a.Status.ToString(), b.Status.ToString())
@@ -1429,12 +1483,15 @@ Partial Public Class MainForm
     ''' <param name="job">The history record associated with the source image.</param>
     ''' <returns>The version string for the displayed history values.</returns>
     Private Shared Function HistoryVersion(job As ImageJob) As String
-        Return String.Join(ChrW(0).ToString(), job.Updated.ToString("O"), job.Status.ToString(), job.Attempts.ToString(), job.Detail, job.ConversationUrl, job.DownloadPath, job.MovedPath)
+        Return String.Join(ChrW(0).ToString(), job.Updated.ToString("O"), job.Status.ToString(), job.Attempts.ToString(), job.HistoryIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), job.Detail, job.ConversationUrl, job.DownloadPath, job.MovedPath)
     End Function
 
     ''' <summary>Detaches the outgoing provider's history without mutating its bound collection or restoring its selection in another provider.</summary>
     Friend Sub ResetHistoryBinding()
         Me._previewMenuJobKey = ""
+        Me._historyMenuJobs = Nothing
+        Me._historyMenuStore = Nothing
+        Me._historyMenuImagePath = ""
         Me._historyResultKey = ""
         Me._refreshingHistory = True
         Me._grid.SuspendLayout()
@@ -1471,6 +1528,9 @@ Partial Public Class MainForm
         Dim currentWasVisible As Boolean = oldCurrentIndex >= 0 AndAlso Me._grid.Rows(oldCurrentIndex).Displayed
         Dim oldOffset As Integer = Me._grid.HorizontalScrollingOffset
         Dim jobs As List(Of ImageJob) = records.ToList()
+        For index As Integer = 0 To jobs.Count - 1
+            jobs(index).HistoryIndex = index + 1
+        Next
         jobs.Sort(AddressOf Me.CompareHistoryJobs)
         Me._refreshingHistory = True
         Me._grid.SuspendLayout()
@@ -1666,6 +1726,7 @@ Partial Public Class MainForm
         Dim row As DataGridViewRow = Me.CapturedProcessingHistoryRow()
         Me.previewViewHistory.Enabled = row IsNot Nothing
         Me.previewEdit.Enabled = row IsNot Nothing AndAlso File.Exists(Me.CapturedProcessingImagePath())
+        Me.previewExplorer.Enabled = Me.previewEdit.Enabled
     End Sub
 
     ''' <summary>Resolves the captured record in the active provider without substituting a newer processing image.</summary>
@@ -1700,7 +1761,7 @@ Partial Public Class MainForm
         If row Is Nothing Then Return False
         Me._refreshingHistory = True
         Try
-            Me._grid.CurrentCell = row.Cells(0)
+            Me._grid.CurrentCell = row.Cells(Me.colFileName.Index)
             Me._grid.ClearSelection()
             row.Selected = True
         Finally
@@ -1752,6 +1813,14 @@ Partial Public Class MainForm
     ''' <summary>Connects the preview and history context menu actions and their availability checks.</summary>
     Private Sub ConfigureContextMenus()
         AddHandler Me.previewEdit.Click, Sub() Me.GuardSync(Sub() OpenImageEditor(Me.CapturedProcessingImagePath()))
+        AddHandler Me.previewExplorer.Click, Sub() Me.GuardSync(Sub() OpenImageInExplorer(Me.CapturedProcessingImagePath()))
+        AddHandler Me.historyPreviewEdit.Click, Sub() Me.GuardSync(Sub() OpenImageEditor(Me._historyMenuImagePath))
+        AddHandler Me.historyPreviewExplorer.Click, Sub() Me.GuardSync(Sub() OpenImageInExplorer(Me._historyMenuImagePath))
+        AddHandler Me.historyPreviewMenu.Opening, AddressOf Me.HistoryPreviewMenuOpening
+        AddHandler Me.historyRequeue.Click, Sub() Me.ChangeCapturedHistorySelection(JobStatus.Pending)
+        AddHandler Me.historyMarkDone.Click, Sub() Me.ChangeCapturedHistorySelection(JobStatus.Completed)
+        AddHandler Me.historyMarkRejected.Click, Sub() Me.ChangeCapturedHistorySelection(JobStatus.Rejected)
+        AddHandler Me.historyDelete.Click, Sub() Me.ChangeCapturedHistorySelection(Nothing)
         AddHandler Me.previewViewHistory.Click, Sub() Me.GuardSync(AddressOf Me.ViewCapturedProcessingHistory)
         AddHandler Me.previewMenu.Opening, Sub(sender As Object, e As CancelEventArgs) Me.CaptureProcessingPreviewMenu()
         AddHandler Me.copyHistoryRows.Click, Sub() Me.GuardSync(AddressOf Me.CopySelectedHistoryRows)
@@ -1762,6 +1831,8 @@ Partial Public Class MainForm
                                                               End Sub)
         AddHandler Me.openConversation.Click, AddressOf Me.OpenSelectedConversationsClick
         AddHandler Me.historyMenu.Opening, Sub(sender As Object, e As CancelEventArgs)
+                                               Me._historyMenuJobs = Nothing
+                                               Me._historyMenuStore = Nothing
                                                If (Me._active AndAlso Not Me._queueActive) OrElse Me._historyContextBlank Then
                                                    Me._historyContextBlank = False
                                                    e.Cancel = True
@@ -1772,6 +1843,9 @@ Partial Public Class MainForm
                                                    e.Cancel = True
                                                    Return
                                                End If
+                                               Me._historyMenuJobs = Me.SelectedJobs()
+                                               Me._historyMenuStore = Me._history
+                                               Me.UpdateHistoryActions()
                                                Me.copyHistoryRows.Enabled = Not Me._closing AndAlso Me._grid.SelectedRows.Count > 0
                                                Me.originalEdit.Enabled = job IsNot Nothing AndAlso File.Exists(OriginalPath(job))
                                                Me.generatedEdit.Enabled = job IsNot Nothing AndAlso File.Exists(Me.SelectedHistoryDownload(job))

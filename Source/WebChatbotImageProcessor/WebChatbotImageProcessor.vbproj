@@ -21,9 +21,9 @@
     <SelfContained>false</SelfContained>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <ApplicationIcon>WCIP.ico</ApplicationIcon>
-    <Version>1.0.2</Version>
-    <AssemblyVersion>1.0.2.0</AssemblyVersion>
-    <FileVersion>1.0.2.0</FileVersion>
+    <Version>1.0.3</Version>
+    <AssemblyVersion>1.0.3.0</AssemblyVersion>
+    <FileVersion>1.0.3.0</FileVersion>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="WebChatbotImageProcessor.Tests" />
@@ -33,6 +33,7 @@
     <Compile Update="UI\MainForm.Designer.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
     <Compile Update="UI\MainForm.Layout.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
     <Compile Update="UI\MainForm.HistoryPreview.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
+    <Compile Update="UI\MainForm.HistoryActions.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
     <Compile Update="UI\MainForm.ProviderUi.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
     <Compile Update="UI\MainForm.TabFocus.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>
     <Compile Update="UI\MainForm.PromptSequence.vb"><DependentUpon>MainForm.vb</DependentUpon></Compile>

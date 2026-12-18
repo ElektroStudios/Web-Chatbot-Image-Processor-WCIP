@@ -86,6 +86,8 @@ Namespace Theming
         MoveUp
         ''' <summary>Displays a downward arrow for moving an item later.</summary>
         MoveDown
+        ''' <summary>Displays a folder with a selected file marker.</summary>
+        RevealFile
     End Enum
 
     ''' <summary>Draws consistent vector icons using the button's current foreground color.</summary>
@@ -107,6 +109,9 @@ Namespace Theming
                         Case ButtonGlyph.Folder, ButtonGlyph.LogFolder
                             canvas.DrawLines(pen, {New Point(1, 13), New Point(1, 3), New Point(6, 3), New Point(8, 5), New Point(14, 5), New Point(14, 13), New Point(1, 13)})
                             If glyph = ButtonGlyph.LogFolder Then canvas.DrawLine(pen, 4, 9, 11, 9)
+                        Case ButtonGlyph.RevealFile
+                            canvas.DrawLines(pen, {New Point(1, 13), New Point(1, 3), New Point(6, 3), New Point(8, 5), New Point(14, 5), New Point(14, 13), New Point(1, 13)})
+                            canvas.DrawRectangle(pen, 5, 7, 5, 4)
                         Case ButtonGlyph.Search
                             canvas.DrawEllipse(pen, 2, 2, 9, 9)
                             canvas.DrawLine(pen, 10, 10, 14, 14)

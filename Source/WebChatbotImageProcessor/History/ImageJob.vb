@@ -99,6 +99,10 @@ Public Class ImageJob
               (Me.Status = JobStatus.Generated AndAlso autoDownload)))
     End Function
 
+    ''' <summary>Gets or sets the one-based position in the loaded history, independent of display sorting.</summary>
+    <JsonIgnore>
+    Public Property HistoryIndex As Integer
+
     ''' <summary>Gets the file name of the source image.</summary>
     <JsonIgnore>
     Public ReadOnly Property FileName As String
