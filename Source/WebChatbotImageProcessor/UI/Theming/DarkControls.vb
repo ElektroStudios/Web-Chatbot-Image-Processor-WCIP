@@ -354,8 +354,6 @@ Namespace Theming
         Private Const InitialDelay As Integer = 400
         ''' <summary>Interval in milliseconds between repeated actions while the step button is held.</summary>
         Private Const RepeatInterval As Integer = 65
-        ''' <summary>Windows message identifier for release of the left mouse button.</summary>
-        Private Const WmLeftButtonUp As Integer = &H202
         ''' <summary>Drives repeated step button clicks after the initial hold delay.</summary>
         Private ReadOnly repeatTimer As New System.Windows.Forms.Timer()
         ''' <summary>Prevents a duplicate final click when a repeated mouse press is released.</summary>
@@ -402,7 +400,7 @@ Namespace Theming
         ''' <summary>Handles the native mouse release message so auto-repeat does not cause a duplicate release click.</summary>
         ''' <param name="m">The native Windows message passed by reference to the window procedure.</param>
         Protected Overrides Sub WndProc(ByRef m As Message)
-            If m.Msg <> WmLeftButtonUp Then
+            If m.Msg <> NativeConstants.WM_LBUTTONUP Then
                 MyBase.WndProc(m)
                 Return
             End If
@@ -571,7 +569,7 @@ Namespace Theming
         ''' <param name="m">The native Windows message passed by reference to the window procedure.</param>
         Protected Overrides Sub WndProc(ByRef m As Message)
             MyBase.WndProc(m)
-            If m.Msg = &H85 AndAlso Me.BorderStyle = BorderStyle.FixedSingle Then DarkNative.PaintBorder(Me)
+            If m.Msg = NativeConstants.WM_NCPAINT AndAlso Me.BorderStyle = BorderStyle.FixedSingle Then DarkNative.PaintBorder(Me)
         End Sub
         ''' <summary>Applies the required native theme or window attributes when the control handle is created.</summary>
         ''' <param name="e">The event data.</param>

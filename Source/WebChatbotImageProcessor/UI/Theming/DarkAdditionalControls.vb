@@ -2,35 +2,12 @@ Imports System.Collections.Generic
 Imports System.ComponentModel
 Imports System.Linq
 Imports System.Drawing
-Imports System.Runtime.InteropServices
 Imports System.Windows.Forms
 Imports System.Text.RegularExpressions
 
 Namespace Theming
     ''' <summary>Applies native dark control styling and paints non-client borders without replacing Windows text rendering.</summary>
     Friend Module DarkNative
-        ''' <summary>Calls the Windows theme API to associate a theme class with a native control.</summary>
-        ''' <param name="hwnd">The native window handle.</param>
-        ''' <param name="subAppName">The application theme class name to assign to the native window.</param>
-        ''' <param name="subIdList">The optional semicolon-delimited list of theme identifiers.</param>
-        ''' <returns>The HRESULT returned by the native theme API.</returns>
-        <DllImport("uxtheme.dll", CharSet:=CharSet.Unicode, ExactSpelling:=True)>
-        Private Function SetWindowTheme(hwnd As IntPtr, subAppName As String, subIdList As String) As Integer
-        End Function
-
-        ''' <summary>Obtains a device context that includes the window's non-client area.</summary>
-        ''' <param name="hwnd">The native window handle.</param>
-        ''' <returns>A device context handle, or IntPtr.Zero if acquisition fails.</returns>
-        <DllImport("user32.dll", ExactSpelling:=True)>
-        Private Function GetWindowDC(hwnd As IntPtr) As IntPtr
-        End Function
-        ''' <summary>Releases a device context acquired from a window.</summary>
-        ''' <param name="hwnd">The native window handle.</param>
-        ''' <param name="dc">The window device context handle to release.</param>
-        ''' <returns>The native success indicator, which is 1 on success and 0 on failure.</returns>
-        <DllImport("user32.dll", ExactSpelling:=True)>
-        Private Function ReleaseDC(hwnd As IntPtr, dc As IntPtr) As Integer
-        End Function
 
         ' Native edit/grid controls retain their native client painting and scrollbars.
         ' Replace only the one-pixel non-client border, not the text rendering.
@@ -41,14 +18,14 @@ Namespace Theming
         Public Sub PaintBorder(control As Control)
             ArgumentNullException.ThrowIfNull(control)
             If Not control.IsHandleCreated OrElse control.Width < 2 OrElse control.Height < 2 Then Return
-            Dim dc As IntPtr = GetWindowDC(control.Handle)
+            Dim dc As IntPtr = NativeMethods.GetWindowDC(control.Handle)
             If dc = IntPtr.Zero Then Return
             Try
                 Using canvas As Graphics = Graphics.FromHdc(dc)
                     DarkTheme.Outline(canvas, New Rectangle(0, 0, control.Width, control.Height), If(control.Enabled AndAlso control.Focused, DarkTheme.Blue, DarkTheme.Border))
                 End Using
             Finally
-                Dim ignored As Integer = ReleaseDC(control.Handle, dc)
+                Dim ignored As Integer = NativeMethods.ReleaseDC(control.Handle, dc)
             End Try
         End Sub
 
@@ -62,7 +39,7 @@ Namespace Theming
             If LicenseManager.UsageMode = LicenseUsageMode.Designtime Then Return
             If Not control.IsHandleCreated OrElse Not OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763) Then Return
             Try
-                Dim result As Integer = SetWindowTheme(control.Handle, "DarkMode_Explorer", Nothing)
+                Dim result As Integer = NativeMethods.SetWindowTheme(control.Handle, "DarkMode_Explorer", Nothing)
                 If result < 0 Then System.Diagnostics.Trace.TraceWarning($"Dark control theme unavailable: 0x{result:X8}.")
             Catch ex As DllNotFoundException
             Catch ex As EntryPointNotFoundException
@@ -256,7 +233,7 @@ Namespace Theming
         Protected Overrides ReadOnly Property CreateParams As CreateParams
             Get
                 Dim parameters As CreateParams = MyBase.CreateParams
-                parameters.Style = parameters.Style Or &H2000000 ' WS_CLIPCHILDREN
+                parameters.Style = parameters.Style Or NativeConstants.WS_CLIPCHILDREN
                 Return parameters
             End Get
         End Property
@@ -657,12 +634,6 @@ Namespace Theming
     Public Class DarkRichTextBox
         Inherits RichTextBox
 
-        ''' <summary>Rich Edit message that retrieves the current scroll position in pixels.</summary>
-        Private Const EmGetScrollPos As Integer = &H4DD
-        ''' <summary>Rich Edit message that restores the current scroll position in pixels.</summary>
-        Private Const EmSetScrollPos As Integer = &H4DE
-        ''' <summary>Window message that temporarily suspends native painting during an atomic visual update.</summary>
-        Private Const WmSetRedraw As Integer = &HB
         ''' <summary>Maximum retained visible log length before older characters are removed.</summary>
         Private Const MaximumLogCharacters As Integer = 300000
         ''' <summary>Number of oldest characters removed when the visible log exceeds its retention limit.</summary>
@@ -670,38 +641,18 @@ Namespace Theming
         ''' <summary>Indicates that automatic scrolling has been requested but the log has not yet been visible.</summary>
         Private _activityScrollPending As Boolean
 
-        ''' <summary>Sends a native Rich Edit message with a point structure passed by reference.</summary>
-        ''' <param name="hwnd">The Rich Edit window handle.</param>
-        ''' <param name="message">The native message identifier.</param>
-        ''' <param name="wParam">The message-specific first parameter.</param>
-        ''' <param name="position">The pixel position supplied to or returned by the message.</param>
-        ''' <returns>The native message result.</returns>
-        <DllImport("user32.dll", EntryPoint:="SendMessageW", ExactSpelling:=True)>
-        Private Shared Function SendScrollMessage(hwnd As IntPtr, message As Integer, wParam As IntPtr, ByRef position As Point) As IntPtr
-        End Function
-
-        ''' <summary>Sends a window message whose parameters are native integer values.</summary>
-        ''' <param name="hwnd">The destination window handle.</param>
-        ''' <param name="message">The native message identifier.</param>
-        ''' <param name="wParam">The message-specific first parameter.</param>
-        ''' <param name="lParam">The message-specific second parameter.</param>
-        ''' <returns>The native message result.</returns>
-        <DllImport("user32.dll", EntryPoint:="SendMessageW", ExactSpelling:=True)>
-        Private Shared Function SendWindowMessage(hwnd As IntPtr, message As Integer, wParam As IntPtr, lParam As IntPtr) As IntPtr
-        End Function
-
         ''' <summary>Reads the native horizontal and vertical scroll offsets of the text editor.</summary>
         ''' <returns>The current scroll position in pixels.</returns>
         Friend Function ReadScrollPosition() As Point
             Dim position As Point = Point.Empty
-            SendScrollMessage(Me.Handle, EmGetScrollPos, IntPtr.Zero, position)
+            NativeMethods.SendScrollMessage(Me.Handle, NativeConstants.EM_GETSCROLLPOS, IntPtr.Zero, position)
             Return position
         End Function
 
         ''' <summary>Restores the native scroll offsets without moving the caret or activating the control.</summary>
         ''' <param name="position">The requested scroll position in pixels.</param>
         Private Sub RestoreScrollPosition(position As Point)
-            SendScrollMessage(Me.Handle, EmSetScrollPos, IntPtr.Zero, position)
+            NativeMethods.SendScrollMessage(Me.Handle, NativeConstants.EM_SETSCROLLPOS, IntPtr.Zero, position)
         End Sub
 
         ''' <summary>Requests a scroll to the latest activity message, deferring it while the control is hidden.</summary>
@@ -747,7 +698,7 @@ Namespace Theming
             ' Suppress intermediate native painting only for a visible control; enabling redraw
             ' on a hidden window can otherwise change its native visibility state.
             Dim suspendPainting As Boolean = Not autoScroll AndAlso Me.Visible AndAlso Me.IsHandleCreated
-            If suspendPainting Then SendWindowMessage(Me.Handle, WmSetRedraw, IntPtr.Zero, IntPtr.Zero)
+            If suspendPainting Then NativeMethods.SendWindowMessage(Me.Handle, NativeConstants.WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero)
             Try
                 Dim appendStart As Integer = Me.TextLength
                 Me.Select(appendStart, 0)
@@ -787,7 +738,7 @@ Namespace Theming
                 End If
             Finally
                 If suspendPainting Then
-                    SendWindowMessage(Me.Handle, WmSetRedraw, New IntPtr(1), IntPtr.Zero)
+                    NativeMethods.SendWindowMessage(Me.Handle, NativeConstants.WM_SETREDRAW, New IntPtr(1), IntPtr.Zero)
                     Me.Invalidate()
                 End If
             End Try

@@ -5,10 +5,6 @@ Imports System.IO
 Friend NotInheritable Class DownloadFileMover
     ''' <summary>Maximum number of collision-safe file move attempts before reporting failure.</summary>
     Private Const MaxAttempts As Integer = 32
-    ''' <summary>Windows HRESULT indicating that the destination file already exists.</summary>
-    Private Const ErrorFileExists As Integer = &H80070050
-    ''' <summary>Windows HRESULT indicating that the requested destination name is already in use.</summary>
-    Private Const ErrorAlreadyExists As Integer = &H800700B7
 
     ''' <summary>Prevents a default instance of the <see cref="DownloadFileMover"/> class from being created.</summary>
     ''' <remarks>Prevents construction of this static file move helper.</remarks>
@@ -44,6 +40,6 @@ Friend NotInheritable Class DownloadFileMover
     ''' <returns>True if the exception represents a destination name collision; otherwise, False.</returns>
     Private Shared Function IsNameCollision(ex As IOException) As Boolean
         ' Windows maps ERROR_FILE_EXISTS and ERROR_ALREADY_EXISTS to these HRESULTs.
-        Return ex.HResult = ErrorFileExists OrElse ex.HResult = ErrorAlreadyExists
+        Return ex.HResult = NativeConstants.HRESULT_ERROR_FILE_EXISTS OrElse ex.HResult = NativeConstants.HRESULT_ERROR_ALREADY_EXISTS
     End Function
 End Class

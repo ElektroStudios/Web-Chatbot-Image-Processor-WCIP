@@ -75,11 +75,11 @@ Public NotInheritable Class HistorySelectionTests
                            New ImageJob With {.FilePath = "third.png"}}
                        form._grid.CurrentCell = form._grid.Rows(1).Cells(0)
                        form._grid.Rows(1).Selected = True
-                       Dim keyMessage As Message = Message.Create(form._grid.Handle, &H100, New IntPtr(CInt(Keys.End)), IntPtr.Zero)
+                       Dim keyMessage As Message = Message.Create(form._grid.Handle, NativeConstants.WM_KEYDOWN, New IntPtr(CInt(Keys.End)), IntPtr.Zero)
                        Xunit.Assert.True(form._grid.PreProcessMessage(keyMessage))
                        Xunit.Assert.Equal(2, form._grid.CurrentRow.Index)
                        Xunit.Assert.Equal(1, form._grid.SelectedRows.Count)
-                       keyMessage = Message.Create(form._grid.Handle, &H100, New IntPtr(CInt(Keys.Home)), IntPtr.Zero)
+                       keyMessage = Message.Create(form._grid.Handle, NativeConstants.WM_KEYDOWN, New IntPtr(CInt(Keys.Home)), IntPtr.Zero)
                        Xunit.Assert.True(form._grid.PreProcessMessage(keyMessage))
                        Xunit.Assert.Equal(0, form._grid.CurrentRow.Index)
                        Xunit.Assert.True(form._grid.Rows(0).Selected)

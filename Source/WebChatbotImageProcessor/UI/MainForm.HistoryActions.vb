@@ -265,36 +265,14 @@ Partial Public Class MainForm
         Dim itemIdList As IntPtr = IntPtr.Zero
         Dim attributes As UInteger
         Try
-            Dim result As Integer = SHParseDisplayName(fullPath, IntPtr.Zero, itemIdList, 0UI, attributes)
+            Dim result As Integer = NativeMethods.SHParseDisplayName(fullPath, IntPtr.Zero, itemIdList, 0UI, attributes)
             If result < 0 Then Return result
 
             ' With zero child items, the absolute PIDL identifies the file itself.
-            Return SHOpenFolderAndSelectItems(itemIdList, 0UI, IntPtr.Zero, 0UI)
+            Return NativeMethods.SHOpenFolderAndSelectItems(itemIdList, 0UI, IntPtr.Zero, 0UI)
         Finally
             Marshal.FreeCoTaskMem(itemIdList)
         End Try
     End Function
 
-    ''' <summary>Resolves a Unicode file path to an absolute Shell item ID list.</summary>
-    ''' <param name="displayName">The Unicode parsing name.</param>
-    ''' <param name="bindingContext">The optional COM binding context.</param>
-    ''' <param name="itemIdList">Receives the absolute item ID list allocated by the COM task allocator.</param>
-    ''' <param name="attributesIn">The mask of Shell attributes to query.</param>
-    ''' <param name="attributesOut">Receives the requested Shell attributes.</param>
-    ''' <returns>The HRESULT returned by the Shell.</returns>
-    <DllImport("shell32.dll", ExactSpelling:=True, CharSet:=CharSet.Unicode)>
-    Private Shared Function SHParseDisplayName(displayName As String, bindingContext As IntPtr, ByRef itemIdList As IntPtr,
-                                               attributesIn As UInteger, ByRef attributesOut As UInteger) As Integer
-    End Function
-
-    ''' <summary>Asks Explorer to select a Shell item.</summary>
-    ''' <param name="itemIdList">The absolute item ID list of the file when itemCount is zero.</param>
-    ''' <param name="itemCount">The number of relative selection items supplied.</param>
-    ''' <param name="items">A pointer to the relative item array, or zero for an absolute file item.</param>
-    ''' <param name="flags">The selection flags.</param>
-    ''' <returns>The HRESULT returned by the Shell.</returns>
-    <DllImport("shell32.dll", ExactSpelling:=True)>
-    Private Shared Function SHOpenFolderAndSelectItems(itemIdList As IntPtr, itemCount As UInteger,
-                                                      items As IntPtr, flags As UInteger) As Integer
-    End Function
 End Class
