@@ -28,9 +28,9 @@ Imports Microsoft.Playwright
 Partial Friend Class ChatbotWebClient
     ''' <summary>Minimum uninterrupted readiness interval for direct image composers.</summary>
     Private Const DirectReadinessStableMilliseconds As Integer = 750
-    ''' <summary>Identities of the user messages observed before the next submission.</summary>
+    ''' <summary>Logical identities of the confirmed user messages before the next submission.</summary>
     Private _directUsers As String() = Array.Empty(Of String)()
-    ''' <summary>Identities of the assistant messages observed before the next submission.</summary>
+    ''' <summary>Logical identities of the confirmed assistant messages before the next submission.</summary>
     Private _directResponses As String() = Array.Empty(Of String)()
     ''' <summary>Conversation URL captured before preparing the next submission.</summary>
     Private _directBaselineUrl As String = ""
@@ -46,6 +46,7 @@ Partial Friend Class ChatbotWebClient
     ''' <summary>Clears the direct image workflow's conversation-local evidence.</summary>
     Private Sub ResetDirectImageState()
         Me.ResetMetaAIRecoveryState()
+        Me._grokConversationPath = ""
         Me._directUsers = Array.Empty(Of String)()
         Me._directResponses = Array.Empty(Of String)()
         Me._directBaselineUrl = ""
@@ -97,13 +98,18 @@ Partial Friend Class ChatbotWebClient
 
     ''' <summary>Captures the mounted messages while checking continuity with the last completed turn.</summary>
     ''' <param name="user">True to capture user messages; otherwise capture assistant messages.</param>
-    ''' <returns>The number of confirmed messages.</returns>
+    ''' <returns>The logical number of confirmed messages, even when Grok virtualizes its DOM.</returns>
     '''
     ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function CaptureDirectCountAsync(user As Boolean) As Task(Of Integer)
         If Not Me._settings.IsProviderUrl(Me._page.Url) Then Throw New InvalidOperationException("The active page is not the selected chatbot.")
-        Dim keys As String() = Await Me.ReadDirectKeysAsync(user).ConfigureAwait(False)
         Dim previous As String() = If(user, Me._directUsers, Me._directResponses)
+        If Me._settings.Provider = ChatProvider.Grok Then
+            Await Me.ConfirmGrokBaselineAsync("Conversation changed before preparing a request. No request was sent.").ConfigureAwait(False)
+            If Not user Then Me._directBaselineUrl = Me._page.Url
+            Return previous.Length
+        End If
+        Dim keys As String() = Await Me.ReadDirectKeysAsync(user).ConfigureAwait(False)
         If keys Is Nothing OrElse Not keys.SequenceEqual(previous, StringComparer.Ordinal) Then Throw New InvalidOperationException("Conversation message identities changed or are no longer mounted. Start a fresh conversation before submitting another request.")
         If Not user Then Me._directBaselineUrl = Me._page.Url
         Return keys.Length
@@ -141,9 +147,7 @@ Partial Friend Class ChatbotWebClient
     ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function ValidateDirectSubmissionAsync(textOnly As Boolean, token As CancellationToken) As Task
         If Not String.Equals(Me._directBaselineUrl, Me._page.Url, StringComparison.Ordinal) Then Throw New InvalidOperationException("Conversation URL changed during preparation. No request was sent.")
-        Dim users As String() = Await Me.ReadDirectKeysAsync(True).ConfigureAwait(False)
-        Dim responses As String() = Await Me.ReadDirectKeysAsync(False).ConfigureAwait(False)
-        If users Is Nothing OrElse responses Is Nothing OrElse Not users.SequenceEqual(Me._directUsers, StringComparer.Ordinal) OrElse Not responses.SequenceEqual(Me._directResponses, StringComparer.Ordinal) Then Throw New InvalidOperationException("Conversation messages changed during preparation. No request was sent.")
+        Await Me.ConfirmDirectBaselineAsync("Conversation messages changed during preparation. No request was sent.").ConfigureAwait(False)
         Dim preview As ILocator = Me._page.Locator(Me._settings.AttachmentPreviewSelector)
         If textOnly Then
             If Await VisibleAsync(preview).ConfigureAwait(False) Then Throw New InvalidOperationException("Unexpected attachment. No follow-up was sent.")
@@ -151,8 +155,24 @@ Partial Friend Class ChatbotWebClient
             If Me._directPreparedFile.Length = 0 OrElse Await Me.DirectAttachmentReadinessAsync(preview, Me._directPreparedFile, True).ConfigureAwait(False) <> "ready" Then Throw New InvalidOperationException("The prepared attachment could not be verified. No request was sent.")
         End If
         If Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False) Then Throw New InvalidOperationException("The chatbot is already generating. No request was sent.")
+        If Me._settings.Provider = ChatProvider.Grok Then Await Me.ConfirmGrokBaselineAsync("Conversation messages changed immediately before sending. No request was sent.").ConfigureAwait(False)
         token.ThrowIfCancellationRequested()
         Me._directPreparedFile = ""
+    End Function
+
+    ''' <summary>Verifies the confirmed conversation history using the selected provider's DOM contract.</summary>
+    ''' <param name="errorMessage">The diagnostic to report if the baseline is inconsistent.</param>
+    ''' <returns>A task representing the validation operation.</returns>
+    '''
+    ''' <exception cref="InvalidOperationException">The mounted identities do not establish conversation continuity.</exception>
+    Private Async Function ConfirmDirectBaselineAsync(errorMessage As String) As Task
+        If Me._settings.Provider = ChatProvider.Grok Then
+            Await Me.ConfirmGrokBaselineAsync(errorMessage).ConfigureAwait(False)
+            Return
+        End If
+        Dim users As String() = Await Me.ReadDirectKeysAsync(True).ConfigureAwait(False)
+        Dim responses As String() = Await Me.ReadDirectKeysAsync(False).ConfigureAwait(False)
+        If users Is Nothing OrElse responses Is Nothing OrElse Not users.SequenceEqual(Me._directUsers, StringComparer.Ordinal) OrElse Not responses.SequenceEqual(Me._directResponses, StringComparer.Ordinal) Then Throw New InvalidOperationException(errorMessage)
     End Function
 
     ''' <summary>Locates a particular message by its validated identity, never by its position.</summary>
@@ -183,6 +203,7 @@ Partial Friend Class ChatbotWebClient
         Dim lastState As String = ""
         Dim observedUser As String = ""
         Dim observedResponse As String = ""
+        Dim grokIdentityUnverified As Boolean = False
         Dim scrollPending As Boolean = Me._settings.AutoScrollAfterSubmit
         While timer.Elapsed < TimeSpan.FromSeconds(Me._settings.ResponseTimeoutSeconds)
             token.ThrowIfCancellationRequested()
@@ -205,8 +226,29 @@ Partial Friend Class ChatbotWebClient
                 End If
                 Return New GenerationResult With {.State = JobStatus.QuotaExceeded, .Detail = notice}
             End If
-            Dim users As String() = Await Me.ReadDirectKeysAsync(True).ConfigureAwait(False)
-            Dim responses As String() = Await Me.ReadDirectKeysAsync(False).ConfigureAwait(False)
+            Dim users As String() = Nothing
+            Dim responses As String() = Nothing
+            If Me._settings.Provider = ChatProvider.Grok Then
+                If Not Me.ObserveGrokConversationPath() Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Grok conversation URL changed. Queue stopped; no request was resent."}
+                Dim mounted As String() = Await Me.ReadGrokMountedTurnsAsync().ConfigureAwait(False)
+                Dim baseline As String() = Me.GrokLogicalTurns()
+                If Not GrokTurnOrderConsistent(baseline, mounted, allowNew:=True) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Grok message identities changed or are ambiguous. Queue stopped to avoid using the wrong response."}
+                ' A viewport can temporarily omit every known turn or the new pair.
+                ' Wait for continuity evidence instead of classifying a remounted old image.
+                If Me._grokConversationPath.Length = 0 OrElse (baseline.Length > 0 AndAlso Not mounted.Any(Function(key As String) baseline.Contains(key, StringComparer.Ordinal))) Then
+                    stable = 0
+                    grokIdentityUnverified = True
+                    Me.ReportResponseProgress("Grok response monitor: waiting for conversation continuity", lastState)
+                    Await Task.Delay(Me._settings.ResponsePollMilliseconds, token).ConfigureAwait(False)
+                    Continue While
+                End If
+                users = ProjectGrokMountedTurns(Me._directUsers, mounted, "u:")
+                responses = ProjectGrokMountedTurns(Me._directResponses, mounted, "a:")
+                grokIdentityUnverified = (observedUser.Length > 0 AndAlso users.Length = previousUsers) OrElse (observedResponse.Length > 0 AndAlso responses.Length = previousResponses)
+            Else
+                users = Await Me.ReadDirectKeysAsync(True).ConfigureAwait(False)
+                responses = Await Me.ReadDirectKeysAsync(False).ConfigureAwait(False)
+            End If
             If Me._settings.Provider = ChatProvider.MetaAI Then
                 If Me._metaAIHomeSubmission AndAlso Me.IsMetaAIHomePage() AndAlso users IsNot Nothing AndAlso responses IsNot Nothing AndAlso users.Length = 0 AndAlso responses.Length = 0 Then
                     If observedUser.Length > 0 OrElse observedResponse.Length > 0 Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Meta AI returned to the home page after mounting a submitted message. Queue stopped; no request was resent."}
@@ -256,7 +298,15 @@ Partial Friend Class ChatbotWebClient
                 Dim latest As ILocator = Me.DirectMessageLocator(observedResponse, False)
                 Dim user As ILocator = Me.DirectMessageLocator(observedUser, True)
                 Dim order As Boolean = Await user.Or(latest).EvaluateAllAsync(Of Boolean)("(els, arg) => els.length === 2 && els[0].getAttribute(arg[0]) === arg[1] && els[1].getAttribute(arg[2]) === arg[3]", New String() {Me._settings.Definition.DirectImage.UserKeyAttribute, observedUser, Me._settings.Definition.DirectImage.ResponseKeyAttribute, observedResponse}).ConfigureAwait(False)
-                If Not order Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "The new response does not follow the expected user message. Queue stopped."}
+                If Not order Then
+                    If Me._settings.Provider <> ChatProvider.Grok Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "The new response does not follow the expected user message. Queue stopped."}
+                    ' Grok can unmount either member of the new pair between locator reads.
+                    ' Revalidate the next atomic snapshot; never classify an absent pair.
+                    grokIdentityUnverified = True
+                    stable = 0
+                    Await Task.Delay(Me._settings.ResponsePollMilliseconds, token).ConfigureAwait(False)
+                    Continue While
+                End If
                 Dim complete As Boolean = Await latest.Locator(Me._settings.CompletionSelector).CountAsync().ConfigureAwait(False) = 1
                 Dim busy As Boolean = Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False)
                 If complete AndAlso Not busy Then
@@ -276,6 +326,18 @@ Partial Friend Class ChatbotWebClient
                     state = $"completed response; images={DisplayFormatting.Number(sources.Length)}; download controls={DisplayFormatting.Number(downloads)}"
                     If galleryIdentity.Length > 0 Then state &= "; preview not loaded; gallery identity and download control verified"
                     If stable >= Me._settings.ResponseStableSamples Then
+                        If Me._settings.Provider = ChatProvider.Grok Then
+                            If Not Me.ObserveGrokConversationPath() Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Grok conversation URL changed before confirming the response. Queue stopped."}
+                            Dim confirmed As String() = Await Me.ReadGrokMountedTurnsAsync().ConfigureAwait(False)
+                            Dim expected As String() = Me.GrokLogicalTurns().Concat(New String() {$"u:{observedUser}", $"a:{observedResponse}"}).ToArray()
+                            If Not GrokTurnOrderConsistent(expected, confirmed, allowNew:=False) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Grok message identities changed before confirming the response. Queue stopped."}
+                            If Not confirmed.Contains($"u:{observedUser}", StringComparer.Ordinal) OrElse Not confirmed.Contains($"a:{observedResponse}", StringComparer.Ordinal) Then
+                                grokIdentityUnverified = True
+                                stable = 0
+                                Await Task.Delay(Me._settings.ResponsePollMilliseconds, token).ConfigureAwait(False)
+                                Continue While
+                            End If
+                        End If
                         If sources.Length = 1 AndAlso (sources(0).Length > 0 OrElse galleryIdentity.Length > 0) AndAlso downloads = 1 Then
                             Me._directUsers = users
                             Me._directResponses = responses
@@ -315,6 +377,11 @@ Partial Friend Class ChatbotWebClient
             Me.ReportResponseProgress($"{Me._settings.Definition.DisplayName} response monitor: {state}", lastState)
             Await Task.Delay(Me._settings.ResponsePollMilliseconds, token).ConfigureAwait(False)
         End While
+        ' A submitted Grok turn that cannot be re-identified is not an ordinary
+        ' generation timeout. Stop for inspection rather than replay the request.
+        If Me._settings.Provider = ChatProvider.Grok AndAlso grokIdentityUnverified Then
+            Return New GenerationResult With {.State = JobStatus.Failed, .Detail = $"Grok conversation continuity or the submitted turn could not be verified before the timeout. Queue stopped; no request was resent. Last observation: {lastState}"}
+        End If
         If Me._settings.Provider = ChatProvider.MetaAI AndAlso (Me._metaAIRecoveredPath.Length > 0 OrElse (Me._metaAIHomeSubmission AndAlso observedUser.Length = 0)) Then
             Return New GenerationResult With {.State = JobStatus.Failed, .Detail = $"Meta AI submission could not be resolved before the response timeout. Queue stopped; no request was resent. Last observation: {lastState}"}
         End If
@@ -329,9 +396,7 @@ Partial Friend Class ChatbotWebClient
     ''' <exception cref="InvalidOperationException"></exception>
     Private Async Function DownloadDirectImageAsync(sourcePath As String, token As CancellationToken) As Task(Of String)
         If Me._directDownloadKey.Length = 0 OrElse Not Me._settings.IsProviderUrl(Me._page.Url) Then Throw New InvalidOperationException("No confirmed response is available for download.")
-        Dim users As String() = Await Me.ReadDirectKeysAsync(True).ConfigureAwait(False)
-        Dim responses As String() = Await Me.ReadDirectKeysAsync(False).ConfigureAwait(False)
-        If users Is Nothing OrElse responses Is Nothing OrElse Not users.SequenceEqual(Me._directUsers, StringComparer.Ordinal) OrElse Not responses.SequenceEqual(Me._directResponses, StringComparer.Ordinal) Then Throw New InvalidOperationException("Conversation changed before downloading. No download was started.")
+        Await Me.ConfirmDirectBaselineAsync("Conversation changed before downloading. No download was started.").ConfigureAwait(False)
         Dim latest As ILocator = Me.DirectMessageLocator(Me._directDownloadKey, False)
         If Await latest.CountAsync().ConfigureAwait(False) <> 1 OrElse Await latest.Locator(Me._settings.CompletionSelector).CountAsync().ConfigureAwait(False) <> 1 OrElse Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False) Then Throw New InvalidOperationException("The confirmed response is no longer complete and idle. No download was started.")
         Dim image As ILocator = Await Me.UniqueAsync(latest.Locator(Me._settings.GeneratedImageSelector), "Generated image").ConfigureAwait(False)
@@ -352,9 +417,8 @@ Partial Friend Class ChatbotWebClient
         ElseIf Not String.Equals(Await image.EvaluateAsync(Of String)("el => el.currentSrc || el.src || ''").ConfigureAwait(False), Me._directDownloadImage, StringComparison.Ordinal) Then
             Throw New InvalidOperationException("The generated image changed after revealing its download control.")
         End If
-        users = Await Me.ReadDirectKeysAsync(True).ConfigureAwait(False)
-        responses = Await Me.ReadDirectKeysAsync(False).ConfigureAwait(False)
-        If users Is Nothing OrElse responses Is Nothing OrElse Not users.SequenceEqual(Me._directUsers, StringComparer.Ordinal) OrElse Not responses.SequenceEqual(Me._directResponses, StringComparer.Ordinal) Then Throw New InvalidOperationException("Conversation changed while revealing the download control. No download was started.")
+        Await Me.ConfirmDirectBaselineAsync("Conversation changed while revealing the download control. No download was started.").ConfigureAwait(False)
+        If Me._settings.Provider = ChatProvider.Grok AndAlso (Await latest.CountAsync().ConfigureAwait(False) <> 1 OrElse Await latest.Locator(Me._settings.CompletionSelector).CountAsync().ConfigureAwait(False) <> 1 OrElse Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False)) Then Throw New InvalidOperationException("The confirmed Grok response is no longer complete and idle. No download was started.")
         If Me._directDownloadGalleryIdentity.Length > 0 AndAlso (Await latest.Locator(Me._settings.CompletionSelector).CountAsync().ConfigureAwait(False) <> 1 OrElse Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False)) Then Throw New InvalidOperationException("The confirmed Meta AI response is no longer complete and idle. No download was started.")
         token.ThrowIfCancellationRequested()
         Volatile.Write(Me._autoDownloading, True)

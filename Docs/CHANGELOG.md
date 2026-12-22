@@ -1,6 +1,11 @@
 ﻿# Web Chatbot Image Processor (WCIP) Change Log 📋
 
-## v1.0.3 *(current)* 🆕
+## v1.0.4 *(current)* 🆕
+
+#### 🛠️ Fixes:
+- Fixed Grok queues stopping when scrolling, resizing or automatic page updates temporarily unmount and remount conversation messages. Confirmed message identities and response-local download verification are preserved independently of the rendered viewport.
+
+## v1.0.3
 
 #### 🚀 New Features:
 - Added case-insensitive filename navigation in History using letter and digit keys. Repeated presses cycle through matching filenames. Press **Home** or **End** to jump to the first or last displayed row.
