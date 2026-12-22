@@ -96,6 +96,10 @@ https://github.com/user-attachments/assets/93918f1c-f0d0-4596-a19d-327f47f5a8f1
 
 https://github.com/user-attachments/assets/cabfc451-666e-414f-a081-5dffb3e18843
 
+#### Grok batch processing
+
+https://github.com/user-attachments/assets/daf95650-8568-456d-99d9-c32e6d740705
+
 #### History navigation
 
 ![screenshot](/Images/demo_history.gif)
