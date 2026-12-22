@@ -763,7 +763,7 @@ Partial Public Class MainForm
         token.ThrowIfCancellationRequested()
         Dim quotaJobs As List(Of ImageJob) = Me._currentJobs.Where(Function(j As ImageJob) j.Status = JobStatus.QuotaExceeded AndAlso Not j.SequenceRequiresReview).ToList()
         If quotaJobs.Count > 0 Then
-            Dim replacements As Dictionary(Of ImageJob, ImageJob) = Await Task.Run(Function() Me._history.UpdateMany(quotaJobs, JobStatus.Pending, "Quota reset confirmed by user.", clearAlternative:=False), token).ConfigureAwait(True)
+            Dim replacements As Dictionary(Of ImageJob, ImageJob) = Await Task.Run(Function() Me._history.UpdateMany(quotaJobs, JobStatus.Pending, "Quota reset confirmed by user.", clearSequenceState:=False), token).ConfigureAwait(True)
             Me.ApplyHistoryReplacements(replacements)
             Me.RefreshHistory()
         End If
@@ -817,12 +817,6 @@ Partial Public Class MainForm
                     If job.SequenceResults IsNot Nothing AndAlso job.SequenceResults.Count > 0 Then
                         job.SequenceRequiresReview = True
                         Await Me.PersistHistoryJobAsync(job, JobStatus.Failed, "Sequence download is missing. Review the conversation before requeueing.").ConfigureAwait(True)
-                        Me.RefreshHistory()
-                        Exit Do
-                    End If
-                    If job.SafeAlternativeGenerated Then
-                        Await Me.PersistHistoryJobAsync(job, JobStatus.Generated, "Previously downloaded safe alternative is missing. Download manually from the conversation.").ConfigureAwait(True)
-                        Me.Log("WARNING: " & job.FileName & " — " & job.Detail)
                         Me.RefreshHistory()
                         Exit Do
                     End If
@@ -998,18 +992,18 @@ Partial Public Class MainForm
                                 Me.Log("Starting automatic download: " & job.FileName)
                                 job.DownloadPath = Await Me._web.DownloadFullSizeAsync(result.Response, job.FilePath, token).ConfigureAwait(True)
                                 If Not HasSavedDownload(job) Then Throw New IOException("The downloaded file is missing or empty.")
-                                Await Me.PersistHistoryJobAsync(job, If(needsMove AndAlso Not job.SafeAlternativeGenerated, JobStatus.MovePending, JobStatus.Completed), "Downloaded.").ConfigureAwait(True)
+                                Await Me.PersistHistoryJobAsync(job, If(needsMove, JobStatus.MovePending, JobStatus.Completed), "Downloaded.").ConfigureAwait(True)
                                 Me.Log("DOWNLOADED: " & job.FileName)
                             Catch ex As Exception
                                 downloadError = ex
                             End Try
                             If downloadError IsNot Nothing Then
-                                Await Me.PersistHistoryJobAsync(job, If(job.SafeAlternativeGenerated, JobStatus.Generated, JobStatus.Failed), $"Automatic download failed or cancelled: {downloadError.Message}").ConfigureAwait(True)
+                                Await Me.PersistHistoryJobAsync(job, JobStatus.Failed, $"Automatic download failed or cancelled: {downloadError.Message}").ConfigureAwait(True)
                                 Me.Log("ERROR: " & job.FileName & " — " & job.Detail)
                                 Me._status.Text = "Download failed. Queue stopped: " & job.FileName
                                 Return
                             End If
-                            If needsMove AndAlso Not job.SafeAlternativeGenerated Then
+                            If needsMove Then
                                 Dim moved As Boolean = Await Me.TryMoveOriginalAsync(job, token).ConfigureAwait(True)
                                 If Not moved Then Return
                                 Await Me.PersistHistoryJobAsync(job, JobStatus.Completed, "Downloaded.").ConfigureAwait(True)

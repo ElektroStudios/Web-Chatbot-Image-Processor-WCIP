@@ -247,6 +247,9 @@ Partial Public Class MainForm
     ''' <param name="isFollowUp">Whether this is the optional follow-up rather than a normal image request.</param>
     ''' <param name="token">The operation cancellation token.</param>
     ''' <returns>The classified, identity-scoped response, or a pre-submit quota result.</returns>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
+    ''' <exception cref="IOException"></exception>
     Private Async Function SubmitSequenceTurnAsync(job As ImageJob, stage As PromptStepResult, prompt As String, attach As Boolean, isFollowUp As Boolean, token As CancellationToken) As Task(Of GenerationResult)
         Dim conversationUrl As String = Me._web.CurrentUrl
         If Not Me._settings.IsProviderUrl(conversationUrl) Then Throw New InvalidOperationException("The browser left the selected chatbot. No request was sent.")

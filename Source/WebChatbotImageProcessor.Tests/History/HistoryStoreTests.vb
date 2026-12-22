@@ -38,6 +38,51 @@ Public NotInheritable Class HistoryStoreTests
         TestWorkspace.Run(AddressOf BatchAndReset)
     End Sub
 
+    ''' <summary>Checks that obsolete history metadata is ignored and does not prevent normal queue processing.</summary>
+    <Fact>
+    Public Sub LegacyAlternativeFlagDoesNotAffectQueueEligibility()
+        TestWorkspace.Run(Sub(root As String)
+                              Dim historyPath As String = Path.Combine(root, "history.json")
+                              File.WriteAllText(historyPath, "[{""FilePath"":""source.png"",""Status"":""Generated"",""SafeAlternativeGenerated"":true,""DownloadPath"":""output.png""}]")
+                              Dim store As New HistoryStore(historyPath, ChatProvider.ChatGPT)
+                              Dim job As ImageJob = Assert.Single(store.Jobs)
+                              Assert.Equal(JobStatus.Generated, job.Status)
+                              Assert.Equal("output.png", job.DownloadPath)
+                              Assert.True(job.IsQueueEligible(True))
+                              Assert.False(job.IsQueueEligible(False))
+                              Assert.True(job.RequiresOriginalMove(True))
+                              store.Update(job, JobStatus.Completed, "Downloaded.")
+                              Assert.DoesNotContain("SafeAlternativeGenerated", File.ReadAllText(historyPath))
+                              Assert.Equal(JobStatus.Completed, Assert.Single(New HistoryStore(historyPath, ChatProvider.ChatGPT).Jobs).Status)
+                          End Sub)
+    End Sub
+
+    ''' <summary>Checks that quota reset preserves sequence progress while explicit requeue clears it.</summary>
+    <Fact>
+    Public Sub QuotaResetPreservesSequenceState()
+        TestWorkspace.Run(Sub(root As String)
+                              Dim historyPath As String = Path.Combine(root, "history.json")
+                              Dim entry As New ImageJob With {.FilePath = "source.png", .Status = JobStatus.QuotaExceeded,
+                                  .SequenceRequiresReview = True, .DownloadPath = "output.png"}
+                              entry.SequenceResults.Add(New PromptStepResult With {.StepNumber = 1, .Status = JobStatus.Completed, .DownloadPath = entry.DownloadPath})
+                              JsonStore.Write(historyPath, New List(Of ImageJob) From {entry})
+                              Dim store As New HistoryStore(historyPath, ChatProvider.ChatGPT)
+                              Dim job As ImageJob = Assert.Single(store.Jobs)
+                              Dim resetRecords As Dictionary(Of ImageJob, ImageJob) = store.UpdateMany({job}, JobStatus.Pending, "Quota reset", clearSequenceState:=False)
+                              Dim reset As ImageJob = resetRecords(job)
+                              Assert.True(reset.SequenceRequiresReview)
+                              Assert.False(reset.IsQueueEligible(True))
+                              Assert.Equal("output.png", reset.DownloadPath)
+                              Assert.Equal(JobStatus.Completed, Assert.Single(reset.SequenceResults).Status)
+                              Dim requeuedRecords As Dictionary(Of ImageJob, ImageJob) = store.UpdateMany({reset}, JobStatus.Pending, "Explicit requeue")
+                              Dim requeued As ImageJob = requeuedRecords(reset)
+                              Assert.False(requeued.SequenceRequiresReview)
+                              Assert.Empty(requeued.SequenceResults)
+                              Assert.Equal("", requeued.DownloadPath)
+                              Assert.True(requeued.IsQueueEligible(True))
+                          End Sub)
+    End Sub
+
     ''' <summary>Verifies repeated manual commits preserve the reserved job's last persisted state and later automatic updates retain manual changes.</summary>
     <Fact>
     Public Async Function ManualChangesPreserveActiveJobAndLaterQueueCommitsAsync() As Task
@@ -161,7 +206,7 @@ Public NotInheritable Class HistoryStoreTests
             File.WriteAllText(moved, name)
             entries.Add(New ImageJob With {.FilePath = Path.Combine(source, name), .MovedPath = moved,
                 .ContentHash = HistoryStore.Hash(moved), .Status = If(number = 11, JobStatus.Pending, JobStatus.Completed),
-                .Attempts = 2, .DownloadPath = $"download-{number}.png", .SafeAlternativeGenerated = (number = 3)})
+                .Attempts = 2, .DownloadPath = $"download-{number}.png"})
         Next
         For Each number As Integer In New Integer() {2, 10}
             File.WriteAllText(Path.Combine(source, $"image-{number}.png"), $"ordinary-{number}")
@@ -183,7 +228,6 @@ Public NotInheritable Class HistoryStoreTests
         Xunit.Assert.Same(reopened.Jobs(0), requeued)
         Xunit.Assert.Equal(JobStatus.Pending, requeued.Status)
         Xunit.Assert.Equal(2, requeued.Attempts)
-        Xunit.Assert.False(requeued.SafeAlternativeGenerated)
         Xunit.Assert.Equal("download-3.png", requeued.DownloadPath)
         Xunit.Assert.Equal(Path.Combine(source, "image-3.png"), requeued.FilePath)
         Xunit.Assert.Equal(Path.Combine(archive, "image-3.png"), requeued.ProcessingPath)
@@ -316,7 +360,7 @@ Public NotInheritable Class HistoryStoreTests
         Dim otherPath As String = Path.Combine(local, "ChatGPT", "history.json")
         Dim entries As New List(Of ImageJob)()
         For index As Integer = 1 To 1000
-            entries.Add(New ImageJob With {.FilePath = Path.Combine(local, $"{index}.png"), .ContentHash = $"hash-{index}", .Status = JobStatus.Completed, .SafeAlternativeGenerated = True, .Attempts = 2})
+            entries.Add(New ImageJob With {.FilePath = Path.Combine(local, $"{index}.png"), .ContentHash = $"hash-{index}", .Status = JobStatus.Completed, .Attempts = 2})
         Next
         JsonStore.Write(historyPath, entries)
         JsonStore.Write(otherPath, entries)
@@ -327,7 +371,7 @@ Public NotInheritable Class HistoryStoreTests
         Dim selection As List(Of ImageJob) = previous.Take(999).ToList()
         Dim replacements As Dictionary(Of ImageJob, ImageJob) = store.UpdateMany(selection, JobStatus.Pending, "Requeued")
         Xunit.Assert.True(replacements.Count = 999 AndAlso previous(0).Status = JobStatus.Completed, "Batch changed bound records before committing.")
-        Xunit.Assert.True(store.Jobs.Take(999).All(Function(job As ImageJob) job.Status = JobStatus.Pending AndAlso Not job.SafeAlternativeGenerated AndAlso job.Attempts = 2), "Selected records were not updated correctly.")
+        Xunit.Assert.True(store.Jobs.Take(999).All(Function(job As ImageJob) job.Status = JobStatus.Pending AndAlso job.Attempts = 2), "Selected records were not updated correctly.")
         Xunit.Assert.True(store.Jobs(999).Status = JobStatus.Completed, "Unselected record was modified.")
         Dim saved As String = File.ReadAllText(historyPath, New Text.UTF8Encoding(encoderShouldEmitUTF8Identifier:=False))
         Dim snapshot As List(Of ImageJob) = store.Jobs

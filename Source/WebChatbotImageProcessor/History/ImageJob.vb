@@ -42,6 +42,8 @@ Public Class ImageJob
 
     ''' <summary>Creates an independent copy of the image job and its sequence results for staged history updates.</summary>
     ''' <returns>A separate image job containing the current record values.</returns>
+    '''
+    ''' <exception cref="InvalidDataException"></exception>
     Friend Function Copy() As ImageJob
         Dim result As ImageJob = DirectCast(Me.MemberwiseClone(), ImageJob)
         result.SequenceResults = New List(Of PromptStepResult)()
@@ -57,8 +59,6 @@ Public Class ImageJob
     Public Property Status As JobStatus = JobStatus.Pending
     ''' <summary>Gets or sets the number of submission attempts.</summary>
     Public Property Attempts As Integer
-    ''' <summary>Gets or sets whether an alternative image was generated.</summary>
-    Public Property SafeAlternativeGenerated As Boolean
     ''' <summary>Gets or sets the associated conversation URL.</summary>
     Public Property ConversationUrl As String = ""
     ''' <summary>Gets or sets the timestamp of the last history update.</summary>
@@ -93,7 +93,7 @@ Public Class ImageJob
     ''' <returns>True when the current state permits queue processing.</returns>
     Friend Function IsQueueEligible(autoDownload As Boolean) As Boolean
         Return Me.Status = JobStatus.MovePending OrElse
-            (Not Me.SequenceRequiresReview AndAlso Not Me.SafeAlternativeGenerated AndAlso
+            (Not Me.SequenceRequiresReview AndAlso
              (Me.Status = JobStatus.Pending OrElse Me.Status = JobStatus.Failed OrElse
               Me.Status = JobStatus.TemporaryError OrElse Me.Status = JobStatus.NeedsReview OrElse
               (Me.Status = JobStatus.Generated AndAlso autoDownload)))

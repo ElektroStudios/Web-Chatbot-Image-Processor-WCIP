@@ -293,6 +293,8 @@ Partial Friend Class ChatbotWebClient
 
     ''' <summary>Waits for tracked downloads and closes the browser context.</summary>
     ''' <returns>A task that represents completion of the asynchronous operation.</returns>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
     Public Async Function CloseAsync() As Task
         If Me.SessionRetired Then Return
         ' Playwright disposal can itself wait for its driver process to exit.
@@ -1085,6 +1087,7 @@ Partial Friend Class ChatbotWebClient
     ''' <returns>A task whose result contains the classified generation state, diagnostic detail and identified response locator.</returns>
     '''
     ''' <exception cref="OperationCanceledException">Cancellation has been requested.</exception>
+    ''' <exception cref="InvalidOperationException"></exception>
     Public Async Function WaitForResultAsync(previousResponses As Integer, previousUsers As Integer, token As CancellationToken) As Task(Of GenerationResult)
         token.ThrowIfCancellationRequested()
         Me.RequirePage()

@@ -22,6 +22,8 @@ Friend Module PromptSequenceSettings
     ''' <summary>Builds an independent editable sequence from current or legacy settings.</summary>
     ''' <param name="settings">The provider-local settings.</param>
     ''' <returns>The ordered steps, with the original mandatory on the first step.</returns>
+    '''
+    ''' <exception cref="InvalidDataException"></exception>
     Friend Function ReadSteps(settings As AppSettings) As List(Of PromptStep)
         Dim steps As New List(Of PromptStep)()
         If settings.PromptSequence IsNot Nothing Then
@@ -58,6 +60,8 @@ Friend Module PromptSequenceSettings
     ''' <summary>Stores an independent snapshot and mirrors the first step for legacy single-prompt processing.</summary>
     ''' <param name="settings">The provider-local settings to update.</param>
     ''' <param name="steps">The nonempty ordered sequence.</param>
+    '''
+    ''' <exception cref="ArgumentException"></exception>
     Friend Sub WriteSteps(settings As AppSettings, steps As IReadOnlyList(Of PromptStep))
         If steps.Count = 0 Then Throw New ArgumentException("At least one prompt is required.", NameOf(steps))
         settings.PromptSequence = steps.Select(Function(item As PromptStep) item.Copy()).ToList()
@@ -72,6 +76,8 @@ Friend Module PromptSequenceSettings
     ''' <summary>Validates an entire sequence before any browser submission.</summary>
     ''' <param name="steps">The ordered request steps.</param>
     ''' <param name="maximumRequests">The normal request limit for one conversation.</param>
+    '''
+    ''' <exception cref="InvalidOperationException"></exception>
     Friend Sub Validate(steps As IReadOnlyList(Of PromptStep), maximumRequests As Integer)
         If steps.Count = 0 OrElse steps.Count > maximumRequests Then Throw New InvalidOperationException("The prompt sequence must fit within Image requests per conversation.")
         For index As Integer = 0 To steps.Count - 1

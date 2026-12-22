@@ -50,6 +50,8 @@ Friend Class HistoryStore
     ''' <param name="filePath">The JSON file containing the provider's persistent image history.</param>
     ''' <param name="provider">The chatbot provider whose settings, history or logo are required.</param>
     ''' <remarks>Loads history records from the selected provider's history file, applying compatibility conversions during initialization.</remarks>
+    '''
+    ''' <exception cref="InvalidDataException"></exception>
     Friend Sub New(filePath As String, provider As ChatProvider)
         Me._filePath = filePath
         Me._jobs = JsonStore.Read(Me._filePath, New List(Of ImageJob)())
@@ -166,11 +168,11 @@ Friend Class HistoryStore
     ''' <param name="selected">The history records selected for the batch update.</param>
     ''' <param name="state">The processing state to assign to the selected history records.</param>
     ''' <param name="detail">The diagnostic detail to store with the new history state.</param>
-    ''' <param name="clearAlternative">True to clear the alternative-generation flag when the selected records are returned to Pending.</param>
+    ''' <param name="clearSequenceState">True to clear previous sequence state when the selected records are returned to Pending.</param>
     ''' <returns>A mapping from the previous records to their committed replacement records.</returns>
-    Friend Function UpdateMany(selected As IEnumerable(Of ImageJob), state As JobStatus, detail As String, Optional clearAlternative As Boolean = True) As Dictionary(Of ImageJob, ImageJob)
+    Friend Function UpdateMany(selected As IEnumerable(Of ImageJob), state As JobStatus, detail As String, Optional clearSequenceState As Boolean = True) As Dictionary(Of ImageJob, ImageJob)
         Dim staged As List(Of ImageJob) = Nothing
-        Dim replacements As Dictionary(Of ImageJob, ImageJob) = StageUpdates(Me._jobs, selected, state, detail, clearAlternative, staged)
+        Dim replacements As Dictionary(Of ImageJob, ImageJob) = StageUpdates(Me._jobs, selected, state, detail, clearSequenceState, staged)
         If replacements.Count > 0 Then
             JsonStore.Write(Me._filePath, staged)
             Me._jobs = staged
@@ -184,10 +186,10 @@ Friend Class HistoryStore
     ''' <param name="selected">Records to change.</param>
     ''' <param name="state">The requested state.</param>
     ''' <param name="detail">The diagnostic detail.</param>
-    ''' <param name="clearAlternative">Whether requeue clears previous sequence state.</param>
+    ''' <param name="clearSequenceState">Whether requeue clears previous sequence state.</param>
     ''' <param name="staged">Receives the staged history list.</param>
     ''' <returns>The replaced live records and their new instances.</returns>
-    Private Shared Function StageUpdates(records As List(Of ImageJob), selected As IEnumerable(Of ImageJob), state As JobStatus, detail As String, clearAlternative As Boolean, ByRef staged As List(Of ImageJob)) As Dictionary(Of ImageJob, ImageJob)
+    Private Shared Function StageUpdates(records As List(Of ImageJob), selected As IEnumerable(Of ImageJob), state As JobStatus, detail As String, clearSequenceState As Boolean, ByRef staged As List(Of ImageJob)) As Dictionary(Of ImageJob, ImageJob)
         Dim wanted As New HashSet(Of ImageJob)(selected)
         Dim replacements As New Dictionary(Of ImageJob, ImageJob)()
         staged = New List(Of ImageJob)(records.Count)
@@ -199,8 +201,7 @@ Friend Class HistoryStore
                 current.Status = state
                 current.Detail = detail
                 current.Updated = now
-                If state = JobStatus.Pending AndAlso clearAlternative Then
-                    current.SafeAlternativeGenerated = False
+                If state = JobStatus.Pending AndAlso clearSequenceState Then
                     current.SequenceRequiresReview = False
                     If current.SequenceResults.Count > 0 Then
                         current.SequenceResults.Clear()
