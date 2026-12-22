@@ -47,6 +47,7 @@ Partial Friend Class ChatbotWebClient
     Private Sub ResetDirectImageState()
         Me.ResetMetaAIRecoveryState()
         Me._grokConversationPath = ""
+        Me._grokDownloadArtifactLabel = ""
         Me._directUsers = Array.Empty(Of String)()
         Me._directResponses = Array.Empty(Of String)()
         Me._directBaselineUrl = ""
@@ -203,6 +204,8 @@ Partial Friend Class ChatbotWebClient
         Dim lastState As String = ""
         Dim observedUser As String = ""
         Dim observedResponse As String = ""
+        Dim grokUserNode As String = ""
+        Dim grokResponseNode As String = ""
         Dim grokIdentityUnverified As Boolean = False
         Dim scrollPending As Boolean = Me._settings.AutoScrollAfterSubmit
         While timer.Elapsed < TimeSpan.FromSeconds(Me._settings.ResponseTimeoutSeconds)
@@ -230,7 +233,8 @@ Partial Friend Class ChatbotWebClient
             Dim responses As String() = Nothing
             If Me._settings.Provider = ChatProvider.Grok Then
                 If Not Me.ObserveGrokConversationPath() Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Grok conversation URL changed. Queue stopped; no request was resent."}
-                Dim mounted As String() = Await Me.ReadGrokMountedTurnsAsync().ConfigureAwait(False)
+                Dim nodeTokens As New Dictionary(Of String, String)(StringComparer.Ordinal)
+                Dim mounted As String() = Await Me.ReadGrokMountedTurnsAsync(nodeTokens).ConfigureAwait(False)
                 Dim baseline As String() = Me.GrokLogicalTurns()
                 If Not GrokTurnOrderConsistent(baseline, mounted, allowNew:=True) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Grok message identities changed or are ambiguous. Queue stopped to avoid using the wrong response."}
                 ' A viewport can temporarily omit every known turn or the new pair.
@@ -245,6 +249,11 @@ Partial Friend Class ChatbotWebClient
                 users = ProjectGrokMountedTurns(Me._directUsers, mounted, "u:")
                 responses = ProjectGrokMountedTurns(Me._directResponses, mounted, "a:")
                 grokIdentityUnverified = (observedUser.Length > 0 AndAlso users.Length = previousUsers) OrElse (observedResponse.Length > 0 AndAlso responses.Length = previousResponses)
+                ' Expert can replace the provisional UUID of either newly submitted
+                ' message. Accept only an in-place update or a remount of the same
+                ' key, and discard completion samples collected for the old identity.
+                If users.Length = previousUsers + 1 AndAlso Not ObserveGrokProvisionalTurn(users(users.Length - 1), "u:", nodeTokens, observedUser, grokUserNode, stable) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "The new user message identity changed without DOM node continuity. Queue stopped."}
+                If responses.Length = previousResponses + 1 AndAlso Not ObserveGrokProvisionalTurn(responses(responses.Length - 1), "a:", nodeTokens, observedResponse, grokResponseNode, stable) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "The new assistant response identity changed without DOM node continuity. Queue stopped."}
             Else
                 users = Await Me.ReadDirectKeysAsync(True).ConfigureAwait(False)
                 responses = Await Me.ReadDirectKeysAsync(False).ConfigureAwait(False)
@@ -314,6 +323,20 @@ Partial Friend Class ChatbotWebClient
                     Dim sources As String() = Await images.EvaluateAllAsync(Of String())("els => els.map(el => el.complete && el.naturalWidth > 0 ? (el.currentSrc || el.src || '') : '')").ConfigureAwait(False)
                     Dim downloadControls As ILocator = latest.Locator(Me._settings.DownloadSelector)
                     Dim downloads As Integer = Await downloadControls.CountAsync().ConfigureAwait(False)
+                    Dim grokArtifactLabel As String = ""
+                    If Me._settings.Provider = ChatProvider.Grok AndAlso sources.Length = 2 AndAlso downloads = 2 Then
+                        Dim candidate As String = Await ReadGrokArtifactLabelAsync(images, downloadControls).ConfigureAwait(False)
+                        If candidate.Length > 0 Then
+                            Dim tile As ILocator = GrokArtifactTile(latest, candidate)
+                            Dim descendants As ILocator = tile.Locator("xpath=descendant::*")
+                            Dim artifactSources As String() = Await images.And(descendants).EvaluateAllAsync(Of String())("els => els.map(el => el.complete && el.naturalWidth > 0 ? (el.currentSrc || el.src || '') : '')").ConfigureAwait(False)
+                            If Await tile.CountAsync().ConfigureAwait(False) = 1 AndAlso artifactSources.Length = 1 AndAlso artifactSources(0).Length > 0 AndAlso Await downloadControls.And(descendants).CountAsync().ConfigureAwait(False) = 1 Then
+                                grokArtifactLabel = candidate
+                                sources = artifactSources
+                                downloads = 1
+                            End If
+                        End If
+                    End If
                     Dim galleryIdentity As String = ""
                     If Me._settings.Provider = ChatProvider.MetaAI AndAlso sources.Length = 1 AndAlso sources(0).Length = 0 AndAlso downloads = 1 Then
                         galleryIdentity = Await ReadMetaAIGalleryIdentityAsync(images, downloadControls).ConfigureAwait(False)
@@ -321,21 +344,45 @@ Partial Friend Class ChatbotWebClient
                     Dim body As IReadOnlyList(Of String) = Await latest.Locator(Me._settings.Definition.DirectImage.BodySelector).AllInnerTextsAsync().ConfigureAwait(False)
                     Dim text As String = ResponseClassifier.CleanResponseText(String.Join(Environment.NewLine, body))
                     Dim currentSignature As String = String.Join("|"c, sources.Concat(New String() {downloads.ToString(CultureInfo.InvariantCulture), text, galleryIdentity}))
+                    If grokArtifactLabel.Length > 0 Then currentSignature &= "|" & grokArtifactLabel
                     stable = If(String.Equals(signature, currentSignature, StringComparison.Ordinal), stable + 1, 1)
                     signature = currentSignature
                     state = $"completed response; images={DisplayFormatting.Number(sources.Length)}; download controls={DisplayFormatting.Number(downloads)}"
                     If galleryIdentity.Length > 0 Then state &= "; preview not loaded; gallery identity and download control verified"
+                    If grokArtifactLabel.Length > 0 Then state &= "; unique workspace image artifact selected from two tiles"
                     If stable >= Me._settings.ResponseStableSamples Then
                         If Me._settings.Provider = ChatProvider.Grok Then
                             If Not Me.ObserveGrokConversationPath() Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Grok conversation URL changed before confirming the response. Queue stopped."}
-                            Dim confirmed As String() = Await Me.ReadGrokMountedTurnsAsync().ConfigureAwait(False)
-                            Dim expected As String() = Me.GrokLogicalTurns().Concat(New String() {$"u:{observedUser}", $"a:{observedResponse}"}).ToArray()
-                            If Not GrokTurnOrderConsistent(expected, confirmed, allowNew:=False) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Grok message identities changed before confirming the response. Queue stopped."}
-                            If Not confirmed.Contains($"u:{observedUser}", StringComparer.Ordinal) OrElse Not confirmed.Contains($"a:{observedResponse}", StringComparer.Ordinal) Then
+                            Dim confirmedNodes As New Dictionary(Of String, String)(StringComparer.Ordinal)
+                            Dim confirmed As String() = Await Me.ReadGrokMountedTurnsAsync(confirmedNodes).ConfigureAwait(False)
+                            Dim baseline As String() = Me.GrokLogicalTurns()
+                            If Not GrokTurnOrderConsistent(baseline, confirmed, allowNew:=True) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Grok message identities changed before confirming the response. Queue stopped."}
+                            Dim confirmedUsers As String() = ProjectGrokMountedTurns(Me._directUsers, confirmed, "u:")
+                            Dim confirmedResponses As String() = ProjectGrokMountedTurns(Me._directResponses, confirmed, "a:")
+                            ' A UUID can change after the initial snapshot but before
+                            ' completion is confirmed. Reconcile only the provisional
+                            ' pair, then obtain fresh completion/image evidence. Do not
+                            ' promote either key to the logical history prematurely.
+                            If confirmedUsers.Length = previousUsers + 1 AndAlso Not ObserveGrokProvisionalTurn(confirmedUsers(confirmedUsers.Length - 1), "u:", confirmedNodes, observedUser, grokUserNode, stable) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "The new user message identity changed without DOM node continuity before confirmation. Queue stopped."}
+                            If confirmedResponses.Length = previousResponses + 1 AndAlso Not ObserveGrokProvisionalTurn(confirmedResponses(confirmedResponses.Length - 1), "a:", confirmedNodes, observedResponse, grokResponseNode, stable) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "The new assistant response identity changed without DOM node continuity before confirmation. Queue stopped."}
+                            If stable = 0 OrElse confirmedUsers.Length <> previousUsers + 1 OrElse confirmedResponses.Length <> previousResponses + 1 OrElse (baseline.Length > 0 AndAlso Not confirmed.Any(Function(key As String) baseline.Contains(key, StringComparer.Ordinal))) Then
                                 grokIdentityUnverified = True
                                 stable = 0
                                 Await Task.Delay(Me._settings.ResponsePollMilliseconds, token).ConfigureAwait(False)
                                 Continue While
+                            End If
+                            If Not Me.ObserveGrokConversationPath() Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Grok conversation URL changed before confirming the response. Queue stopped."}
+                            If grokArtifactLabel.Length > 0 Then
+                                ' Re-read the exact artifact after turn validation; a tool tile
+                                ' must never become the download target if the artifact remounts.
+                                Dim tile As ILocator = GrokArtifactTile(latest, grokArtifactLabel)
+                                Dim descendants As ILocator = tile.Locator("xpath=descendant::*")
+                                Dim artifactSources As String() = Await images.And(descendants).EvaluateAllAsync(Of String())("els => els.map(el => el.complete && el.naturalWidth > 0 ? (el.currentSrc || el.src || '') : '')").ConfigureAwait(False)
+                                If Not String.Equals(Await ReadGrokArtifactLabelAsync(images, downloadControls).ConfigureAwait(False), grokArtifactLabel, StringComparison.Ordinal) OrElse Await tile.CountAsync().ConfigureAwait(False) <> 1 OrElse Not artifactSources.SequenceEqual(sources, StringComparer.Ordinal) OrElse Await downloadControls.And(descendants).CountAsync().ConfigureAwait(False) <> 1 OrElse Await latest.Locator(Me._settings.CompletionSelector).CountAsync().ConfigureAwait(False) <> 1 OrElse Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False) Then
+                                    stable = 0
+                                    Await Task.Delay(Me._settings.ResponsePollMilliseconds, token).ConfigureAwait(False)
+                                    Continue While
+                                End If
                             End If
                         End If
                         If sources.Length = 1 AndAlso (sources(0).Length > 0 OrElse galleryIdentity.Length > 0) AndAlso downloads = 1 Then
@@ -343,6 +390,7 @@ Partial Friend Class ChatbotWebClient
                             Me._directResponses = responses
                             Me._directDownloadKey = observedResponse
                             Me._directDownloadImage = sources(0)
+                            If Me._settings.Provider = ChatProvider.Grok Then Me._grokDownloadArtifactLabel = grokArtifactLabel
                             Me._directDownloadGalleryIdentity = galleryIdentity
                             If galleryIdentity.Length > 0 Then Me._report("Meta AI response monitor: preview not loaded; using the verified gallery image download control.")
                             Return New GenerationResult With {.State = JobStatus.Completed, .Detail = "Generated image detected in the confirmed response.", .Response = latest}
@@ -399,8 +447,19 @@ Partial Friend Class ChatbotWebClient
         Await Me.ConfirmDirectBaselineAsync("Conversation changed before downloading. No download was started.").ConfigureAwait(False)
         Dim latest As ILocator = Me.DirectMessageLocator(Me._directDownloadKey, False)
         If Await latest.CountAsync().ConfigureAwait(False) <> 1 OrElse Await latest.Locator(Me._settings.CompletionSelector).CountAsync().ConfigureAwait(False) <> 1 OrElse Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False) Then Throw New InvalidOperationException("The confirmed response is no longer complete and idle. No download was started.")
-        Dim image As ILocator = Await Me.UniqueAsync(latest.Locator(Me._settings.GeneratedImageSelector), "Generated image").ConfigureAwait(False)
+        Dim imageCandidates As ILocator = latest.Locator(Me._settings.GeneratedImageSelector)
         Dim downloadControls As ILocator = latest.Locator(Me._settings.DownloadSelector)
+        If Me._settings.Provider = ChatProvider.Grok AndAlso Me._grokDownloadArtifactLabel.Length > 0 Then
+            ' Bind both locators to the same exact artifact path confirmed by
+            ' the response monitor. Never fall back to the tool image, even
+            ' when it becomes the only remaining mounted image.
+            Dim tile As ILocator = GrokArtifactTile(latest, Me._grokDownloadArtifactLabel)
+            If Await latest.Locator($"button[aria-label='{Me._grokDownloadArtifactLabel}']").CountAsync().ConfigureAwait(False) <> 1 OrElse Await tile.CountAsync().ConfigureAwait(False) <> 1 Then Throw New InvalidOperationException("The confirmed Grok image artifact is missing or ambiguous. No download was started.")
+            Dim descendants As ILocator = tile.Locator("xpath=descendant::*")
+            imageCandidates = imageCandidates.And(descendants)
+            downloadControls = downloadControls.And(descendants)
+        End If
+        Dim image As ILocator = Await Me.UniqueAsync(imageCandidates, "Generated image").ConfigureAwait(False)
         If Me._directDownloadGalleryIdentity.Length > 0 Then
             If Not String.Equals(Await ReadMetaAIGalleryIdentityAsync(image, downloadControls).ConfigureAwait(False), Me._directDownloadGalleryIdentity, StringComparison.Ordinal) Then Throw New InvalidOperationException("The confirmed Meta AI gallery image changed. No download was started.")
             ' Bind subsequent hover/click to the verified gallery identifier, not the current preview URL.
@@ -418,6 +477,9 @@ Partial Friend Class ChatbotWebClient
             Throw New InvalidOperationException("The generated image changed after revealing its download control.")
         End If
         Await Me.ConfirmDirectBaselineAsync("Conversation changed while revealing the download control. No download was started.").ConfigureAwait(False)
+        If Me._settings.Provider = ChatProvider.Grok AndAlso Me._grokDownloadArtifactLabel.Length > 0 Then
+            If Await latest.Locator($"button[aria-label='{Me._grokDownloadArtifactLabel}']").CountAsync().ConfigureAwait(False) <> 1 OrElse Await image.CountAsync().ConfigureAwait(False) <> 1 OrElse Await downloadControls.CountAsync().ConfigureAwait(False) <> 1 OrElse Not String.Equals(Await image.EvaluateAsync(Of String)("el => el.currentSrc || el.src || ''").ConfigureAwait(False), Me._directDownloadImage, StringComparison.Ordinal) Then Throw New InvalidOperationException("The confirmed Grok artifact changed while revealing its download control. No download was started.")
+        End If
         If Me._settings.Provider = ChatProvider.Grok AndAlso (Await latest.CountAsync().ConfigureAwait(False) <> 1 OrElse Await latest.Locator(Me._settings.CompletionSelector).CountAsync().ConfigureAwait(False) <> 1 OrElse Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False)) Then Throw New InvalidOperationException("The confirmed Grok response is no longer complete and idle. No download was started.")
         If Me._directDownloadGalleryIdentity.Length > 0 AndAlso (Await latest.Locator(Me._settings.CompletionSelector).CountAsync().ConfigureAwait(False) <> 1 OrElse Await VisibleAsync(Me._page.Locator(Me._settings.BusySelector)).ConfigureAwait(False)) Then Throw New InvalidOperationException("The confirmed Meta AI response is no longer complete and idle. No download was started.")
         token.ThrowIfCancellationRequested()

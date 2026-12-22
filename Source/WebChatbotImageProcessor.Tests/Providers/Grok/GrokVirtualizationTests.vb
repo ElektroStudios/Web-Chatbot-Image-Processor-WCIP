@@ -9,6 +9,7 @@ Option Infer Off
 #Region " Imports "
 
 Imports System
+Imports System.Collections.Generic
 Imports System.Linq
 
 Imports WebChatbotImageProcessor
@@ -79,6 +80,71 @@ Public NotInheritable Class GrokVirtualizationTests
         Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {"a:response-a2", "u:turn-heading-u3", "u:turn-heading-u4"}, allowNew:=True))
         Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {"a:response-a2", "a:response-a3", "a:response-a4"}, allowNew:=True))
     End Sub
+    ''' <summary>Replays the in-place optimistic ID changes observed in Expert mode on December 22, 2026.</summary>
+    <Theory>
+    <InlineData("turn-heading-a59dc322", "turn-heading-0d5acde4")>
+    <InlineData("response-a8d7b84a", "response-f9aaa0ed")>
+    <InlineData("turn-heading-6d30ee69", "turn-heading-f44900bf")>
+    <InlineData("response-2474778e", "response-e995766d")>
+    <InlineData("turn-heading-40d62df5", "turn-heading-f8fc75cf")>
+    <InlineData("response-7ebc439f", "response-eefc39b0")>
+    <InlineData("turn-heading-0e0c1a24", "turn-heading-b8d26dad")>
+    <InlineData("response-56338bb0", "response-83766dd2")>
+    Public Sub ExpertProvisionalKeyCanChangeOnSameNode(previousKey As String, currentKey As String)
+        Assert.True(ChatbotWebClient.GrokProvisionalIdentityConsistent("", "", previousKey, "node-1"))
+        Assert.True(ChatbotWebClient.GrokProvisionalIdentityConsistent(previousKey, "node-1", currentKey, "node-1"))
+        Assert.False(ChatbotWebClient.GrokProvisionalIdentityConsistent(previousKey, "node-1", currentKey, "node-2"))
+        Assert.False(ChatbotWebClient.GrokProvisionalIdentityConsistent(previousKey, "node-1", currentKey, ""))
+        Assert.True(ChatbotWebClient.GrokProvisionalIdentityConsistent(currentKey, "node-1", currentKey, "node-2"))
+    End Sub
+
+    ''' <summary>Verifies that completion evidence is discarded after an in-place UUID update or a virtualized remount.</summary>
+    <Fact>
+    Public Sub ProvisionalIdentityUpdatesResetCompletionStability()
+        Dim observedKey As String = ""
+        Dim observedNode As String = ""
+        Dim stable As Integer = 3
+        Dim tokens As New Dictionary(Of String, String)(StringComparer.Ordinal) From {{"a:response-local", "node-1"}}
+        Assert.True(ChatbotWebClient.ObserveGrokProvisionalTurn("response-local", "a:", tokens, observedKey, observedNode, stable))
+        Assert.Equal(0, stable)
+        Assert.Equal("response-local", observedKey)
+        stable = 3
+        tokens.Clear()
+        tokens.Add("a:response-server", "node-1")
+        Assert.True(ChatbotWebClient.ObserveGrokProvisionalTurn("response-server", "a:", tokens, observedKey, observedNode, stable))
+        Assert.Equal("response-server", observedKey)
+        Assert.Equal(0, stable)
+        stable = 3
+        Assert.True(ChatbotWebClient.ObserveGrokProvisionalTurn("response-server", "a:", tokens, observedKey, observedNode, stable))
+        Assert.Equal(3, stable)
+        tokens("a:response-server") = "node-2"
+        Assert.True(ChatbotWebClient.ObserveGrokProvisionalTurn("response-server", "a:", tokens, observedKey, observedNode, stable))
+        Assert.Equal("node-2", observedNode)
+        Assert.Equal(0, stable)
+    End Sub
+
+    ''' <summary>Rejects changed keys on unrelated nodes and missing evidence without modifying the tracked identity.</summary>
+    <Fact>
+    Public Sub UnrelatedProvisionalIdentityDoesNotReplaceObservation()
+        Dim observedKey As String = "turn-heading-local"
+        Dim observedNode As String = "node-1"
+        Dim stable As Integer = 2
+        Dim tokens As New Dictionary(Of String, String)(StringComparer.Ordinal) From {{"u:turn-heading-unrelated", "node-2"}}
+        Assert.False(ChatbotWebClient.ObserveGrokProvisionalTurn("turn-heading-unrelated", "u:", tokens, observedKey, observedNode, stable))
+        Assert.False(ChatbotWebClient.ObserveGrokProvisionalTurn("turn-heading-missing", "u:", tokens, observedKey, observedNode, stable))
+        Assert.Equal("turn-heading-local", observedKey)
+        Assert.Equal("node-1", observedNode)
+        Assert.Equal(2, stable)
+    End Sub
+
+    ''' <summary>Ensures an in-place key update is never an exception to confirmed-history validation.</summary>
+    <Fact>
+    Public Sub ConfirmedKeysCannotBeReplacedByProvisionalIdentityRules()
+        Dim baseline As String() = {"u:turn-heading-u1", "a:response-a1"}
+        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {"u:turn-heading-u1", "a:response-replaced"}, allowNew:=False))
+        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {"u:turn-heading-replaced", "a:response-a1"}, allowNew:=True))
+    End Sub
+
 End Class
 
 #End Region

@@ -24,29 +24,128 @@ Imports Microsoft.Playwright
 Partial Friend Class ChatbotWebClient
     ''' <summary>Path of the confirmed Grok conversation; empty until the first submission leaves the home page.</summary>
     Private _grokConversationPath As String = ""
+    ''' <summary>Exact artifact path confirmed when Grok exposes both a tool image and an artifact image.</summary>
+    Private _grokDownloadArtifactLabel As String = ""
+
+    ''' <summary>Identifies Grok image viewer buttons that reference workspace image artifacts.</summary>
+    Private Const GrokArtifactButtonSelector As String = "button[aria-label^='/workspace/artifacts/imagine_images/']"
+
+    ''' <summary>Accepts a single well-formed workspace image artifact label without using tile order or image dimensions.</summary>
+    ''' <param name="labels">All artifact viewer labels in the candidate tiles.</param>
+    ''' <returns>The unique exact artifact label, or an empty string if no unambiguous artifact exists.</returns>
+    Friend Shared Function SelectGrokArtifactLabel(labels As String()) As String
+        If labels Is Nothing OrElse labels.Length <> 1 OrElse String.IsNullOrEmpty(labels(0)) Then Return ""
+        If Not Regex.IsMatch(labels(0), "\A/workspace/artifacts/imagine_images/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.(?:jpg|jpeg|png|webp)\z", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250)) Then Return ""
+        Return labels(0)
+    End Function
+
+    ''' <summary>Locates the nearest generated image tile of the exact confirmed artifact viewer.</summary>
+    ''' <param name="response">The confirmed assistant response.</param>
+    ''' <param name="label">A validated workspace image artifact label.</param>
+    ''' <returns>A response-local locator that remains bound to the exact artifact across DOM remounts.</returns>
+    Private Shared Function GrokArtifactTile(response As ILocator, label As String) As ILocator
+        Return response.Locator($"button[aria-label='{label}']").Locator("xpath=ancestor::*[@data-generated-image-tile][1]")
+    End Function
+
+    ''' <summary>Resolves the observed two-tile tool image and workspace artifact presentation in a completed Grok response.</summary>
+    ''' <param name="images">All configured generated image matches in the response.</param>
+    ''' <param name="controls">All configured download control matches in the response.</param>
+    ''' <returns>The exact artifact label, or an empty string if the two-tile layout is ambiguous.</returns>
+    Private Shared Async Function ReadGrokArtifactLabelAsync(images As ILocator, controls As ILocator) As Task(Of String)
+        ' Expert can display the generated tool image and its workspace artifact
+        ' as separate ready tiles, each with a different source URL and download
+        ' button. The artifact viewer has an explicit workspace path instead of
+        ' a generation prompt. Prefer that unique output; equal dimensions or
+        ' DOM order alone do not prove that two images represent the same result.
+        ' Keep the original strict behavior for other multiple-image layouts.
+        If Await images.CountAsync().ConfigureAwait(False) <> 2 OrElse Await controls.CountAsync().ConfigureAwait(False) <> 2 Then Return ""
+        Dim tiles As ILocator = images.Locator("xpath=ancestor::*[@data-generated-image-tile][1]")
+        If Await tiles.CountAsync().ConfigureAwait(False) <> 2 Then Return ""
+        For index As Integer = 0 To 1
+            Dim descendants As ILocator = tiles.Nth(index).Locator("xpath=descendant::*")
+            If Await images.And(descendants).CountAsync().ConfigureAwait(False) <> 1 OrElse Await controls.And(descendants).CountAsync().ConfigureAwait(False) <> 1 Then Return ""
+        Next
+        Dim labels As String() = Await tiles.Locator(GrokArtifactButtonSelector).EvaluateAllAsync(Of String())("els => els.map(el => el.getAttribute('aria-label') || '')").ConfigureAwait(False)
+        Return SelectGrokArtifactLabel(labels)
+    End Function
 
     ''' <summary>Reads both message roles in a single DOM evaluation, preserving their relative order.</summary>
+    ''' <param name="nodeTokens">Optional dictionary populated with document-local object identities for the mounted turns.</param>
     ''' <returns>The role-prefixed mounted message keys in DOM order.</returns>
-    Private Async Function ReadGrokMountedTurnsAsync() As Task(Of String())
+    Private Async Function ReadGrokMountedTurnsAsync(Optional nodeTokens As Dictionary(Of String, String) = Nothing) As Task(Of String())
         Dim turns As ILocator = Me._page.Locator(Me._settings.UserTurnSelector).Or(Me._page.Locator(Me._settings.ResponseSelector))
         ' Grok virtualizes whole response-* wrappers, including user wrappers.
         ' The user heading and its enclosing response-* wrapper share the same
         ' suffix. Both wrappers and their contents may disappear and remount at
         ' either end of the viewport, unlike a persistent outer turn anchor.
         ' Read both roles atomically: independent reads can straddle a remount.
-        Const script As String = "elements => {
+        ' Expert mode optimistically assigns UUIDs to the newly submitted pair,
+        ' then rewrites both wrapper IDs and aria-labelledby on the SAME nodes.
+        ' Keep object tokens in a document-local WeakMap, not in DOM attributes.
+        ' Never use text or position alone to infer that a changed UUID is safe:
+        ' consecutive image jobs can have exactly the same prompt text.
+        Const script As String = "(elements, trackNodes) => {
             const wrappers = new Set();
+            const tokens = trackNodes ? (window.__wcipGrokTurnTokens ??= new WeakMap()) : null;
+            const encode = (key, el) => {
+                if (!tokens) return key;
+                if (!tokens.has(el)) tokens.set(el, crypto.randomUUID());
+                return key + '|' + tokens.get(el);
+            };
             return elements.map(el => {
                 const heading = el.getAttribute('aria-labelledby') || '';
                 const outer = el.closest('div[id^=response-]');
                 if (!outer || wrappers.has(outer) || document.querySelectorAll('[id=' + JSON.stringify(outer.id) + ']').length !== 1) return '';
                 wrappers.add(outer);
-                if (el === outer && el.querySelector('[data-testid=assistant-message]')) return 'a:' + outer.id;
-                if (heading.startsWith('turn-heading-') && outer.id === 'response-' + heading.slice('turn-heading-'.length)) return 'u:' + heading;
+                if (el === outer && el.querySelector('[data-testid=assistant-message]')) return encode('a:' + outer.id, el);
+                if (heading.startsWith('turn-heading-') && outer.id === 'response-' + heading.slice('turn-heading-'.length)) return encode('u:' + heading, el);
                 return '';
             });
         }"
-        Return Await turns.EvaluateAllAsync(Of String())(script).ConfigureAwait(False)
+        Dim mounted As String() = Await turns.EvaluateAllAsync(Of String())(script, nodeTokens IsNot Nothing).ConfigureAwait(False)
+        If nodeTokens IsNot Nothing Then
+            nodeTokens.Clear()
+            For index As Integer = 0 To mounted.Length - 1
+                Dim separator As Integer = mounted(index).IndexOf("|"c)
+                If separator <= 0 Then Continue For
+                Dim key As String = mounted(index).Substring(0, separator)
+                Dim node As String = mounted(index).Substring(separator + 1)
+                mounted(index) = key
+                If Not nodeTokens.TryAdd(key, node) Then mounted(index) = ""
+            Next
+        End If
+        Return mounted
+    End Function
+
+    ''' <summary>Checks an unconfirmed Grok turn against its preceding observation.</summary>
+    ''' <param name="previousKey">The previously observed message identity, or an empty string.</param>
+    ''' <param name="previousNode">The preceding document-local DOM object token.</param>
+    ''' <param name="currentKey">The currently mounted message identity.</param>
+    ''' <param name="currentNode">The current document-local DOM object token.</param>
+    ''' <returns>True for an initial observation, an unchanged identity or a proven in-place identity update.</returns>
+    Friend Shared Function GrokProvisionalIdentityConsistent(previousKey As String, previousNode As String, currentKey As String, currentNode As String) As Boolean
+        If String.IsNullOrEmpty(currentKey) OrElse String.IsNullOrEmpty(currentNode) Then Return False
+        If String.IsNullOrEmpty(previousKey) OrElse String.Equals(previousKey, currentKey, StringComparison.Ordinal) Then Return True
+        ' A remount with the same key is valid; a different key is only valid
+        ' on the same DOM object. Confirmed history never uses this exception.
+        Return Not String.IsNullOrEmpty(previousNode) AndAlso String.Equals(previousNode, currentNode, StringComparison.Ordinal)
+    End Function
+
+    ''' <summary>Updates the provisional identity of a mounted Grok message after validating its continuity.</summary>
+    ''' <param name="currentKey">The currently mounted message identity.</param>
+    ''' <param name="prefix">The role prefix used in the atomic DOM snapshot.</param>
+    ''' <param name="nodeTokens">The object tokens from that same snapshot.</param>
+    ''' <param name="observedKey">The tracked provisional identity, updated on success.</param>
+    ''' <param name="observedNode">The tracked object token, updated on success.</param>
+    ''' <param name="stable">The number of stable completion samples, reset on an identity change or remount.</param>
+    ''' <returns>True if the observation can be attributed to the same provisional turn.</returns>
+    Friend Shared Function ObserveGrokProvisionalTurn(currentKey As String, prefix As String, nodeTokens As Dictionary(Of String, String), ByRef observedKey As String, ByRef observedNode As String, ByRef stable As Integer) As Boolean
+        Dim currentNode As String = Nothing
+        If Not nodeTokens.TryGetValue(prefix & currentKey, currentNode) OrElse Not GrokProvisionalIdentityConsistent(observedKey, observedNode, currentKey, currentNode) Then Return False
+        If Not String.Equals(observedKey, currentKey, StringComparison.Ordinal) OrElse Not String.Equals(observedNode, currentNode, StringComparison.Ordinal) Then stable = 0
+        observedKey = currentKey
+        observedNode = currentNode
+        Return True
     End Function
 
     ''' <summary>Returns the complete ordered sequence of previously confirmed Grok turns.</summary>
