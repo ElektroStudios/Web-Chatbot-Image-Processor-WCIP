@@ -132,8 +132,7 @@ Partial Friend Class ChatbotWebClient
                 If separator <= 0 Then Continue For
                 Dim key As String = mounted(index).Substring(0, separator)
                 Dim node As String = mounted(index).Substring(separator + 1)
-                mounted(index) = key
-                If Not nodeTokens.TryAdd(key, node) Then mounted(index) = ""
+                mounted(index) = If(nodeTokens.TryAdd(key, node), key, "")
             Next
         End If
         Return mounted
