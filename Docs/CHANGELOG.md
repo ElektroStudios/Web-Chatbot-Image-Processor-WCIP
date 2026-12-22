@@ -4,6 +4,11 @@
 
 #### 🛠️ Fixes:
 - Fixed Grok queues stopping when scrolling, resizing or automatic page updates temporarily unmount and remount conversation messages. Confirmed message identities and response-local download verification are preserved independently of the rendered viewport.
+- Fixed Grok queues stopping when provisional user and assistant message identifiers change during response generation, particularly in Expert mode.
+- Fixed premature queue interruptions caused by transient Grok message identity and ordering inconsistencies.
+- Fixed Grok automatic downloads failing when the same generated image is represented by multiple image tiles and download controls within a completed response.
+- Fixed Grok attachment verification failing when uploaded images are converted to a different file format or extension.
+- Removed obsolete alternative-image handling to ensure consistent queue eligibility, download recovery, status transitions and original file movement for all successfully generated images.
 
 ## v1.0.3
 
