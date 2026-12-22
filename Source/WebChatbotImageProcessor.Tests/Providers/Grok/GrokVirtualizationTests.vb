@@ -71,14 +71,22 @@ Public NotInheritable Class GrokVirtualizationTests
     Public Sub AmbiguousSnapshotsAreRejected()
         Dim baseline As String() = {"u:turn-heading-u1", "a:response-a1", "u:turn-heading-u2", "a:response-a2"}
         Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, Nothing, allowNew:=True))
-        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {""}, allowNew:=True))
-        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {"u:turn-heading-u2", "a:response-a1"}, allowNew:=True))
-        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {"a:response-a2", "a:response-a2"}, allowNew:=False))
-        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {"a:response-a2", "u:turn-heading-u3"}, allowNew:=False))
-        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {"u:turn-heading-u3", "a:response-a2"}, allowNew:=True))
-        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {"a:response-a3", "u:turn-heading-u3"}, allowNew:=True))
-        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {"a:response-a2", "u:turn-heading-u3", "u:turn-heading-u4"}, allowNew:=True))
-        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {"a:response-a2", "a:response-a3", "a:response-a4"}, allowNew:=True))
+        Dim emptyIdentity As String() = {""}
+        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, emptyIdentity, allowNew:=True))
+        Dim reorderedTurns As String() = {"u:turn-heading-u2", "a:response-a1"}
+        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, reorderedTurns, allowNew:=True))
+        Dim duplicateIdentity As String() = {"a:response-a2", "a:response-a2"}
+        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, duplicateIdentity, allowNew:=False))
+        Dim unexpectedTurn As String() = {"a:response-a2", "u:turn-heading-u3"}
+        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, unexpectedTurn, allowNew:=False))
+        Dim confirmedAfterUnconfirmed As String() = {"u:turn-heading-u3", "a:response-a2"}
+        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, confirmedAfterUnconfirmed, allowNew:=True))
+        Dim assistantBeforeUser As String() = {"a:response-a3", "u:turn-heading-u3"}
+        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, assistantBeforeUser, allowNew:=True))
+        Dim multipleUsers As String() = {"a:response-a2", "u:turn-heading-u3", "u:turn-heading-u4"}
+        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, multipleUsers, allowNew:=True))
+        Dim multipleAssistants As String() = {"a:response-a2", "a:response-a3", "a:response-a4"}
+        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, multipleAssistants, allowNew:=True))
     End Sub
     ''' <summary>Replays the in-place optimistic ID changes observed in Expert mode on December 22, 2026.</summary>
     <Theory>
@@ -141,8 +149,44 @@ Public NotInheritable Class GrokVirtualizationTests
     <Fact>
     Public Sub ConfirmedKeysCannotBeReplacedByProvisionalIdentityRules()
         Dim baseline As String() = {"u:turn-heading-u1", "a:response-a1"}
-        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {"u:turn-heading-u1", "a:response-replaced"}, allowNew:=False))
-        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, {"u:turn-heading-replaced", "a:response-a1"}, allowNew:=True))
+        Dim replacedAssistant As String() = {"u:turn-heading-u1", "a:response-replaced"}
+        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, replacedAssistant, allowNew:=False))
+        Dim replacedUser As String() = {"u:turn-heading-replaced", "a:response-a1"}
+        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, replacedUser, allowNew:=True))
+    End Sub
+
+    ''' <summary>Distinguishes the possible order failures without promoting invalid snapshots into confirmed history.</summary>
+    <Fact>
+    Public Sub SnapshotDiagnosticsPreserveStrictValidation()
+        Dim baseline As String() = {"u:turn-heading-u1", "a:response-a1"}
+        Dim valid As String() = {"a:response-a1", "u:turn-heading-u2", "a:response-a2"}
+        Dim invalid As String()() = {
+            New String() {""},
+            New String() {"a:response-a1", "a:response-a1"},
+            New String() {"a:response-a1", "u:turn-heading-u1"},
+            New String() {"u:turn-heading-u2", "a:response-a1"},
+            New String() {"a:response-a1", "u:turn-heading-u2", "u:turn-heading-u3"},
+            New String() {"a:response-a1", "a:response-a2", "a:response-a3"},
+            New String() {"a:response-a1", "a:response-a2", "u:turn-heading-u2"}
+        }
+        Dim expected As String() = {
+            "invalid or incomplete mounted turn identity",
+            "duplicate mounted turn identity",
+            "confirmed turns are out of order",
+            "confirmed turn follows an unconfirmed turn",
+            "multiple unconfirmed user turns",
+            "multiple unconfirmed assistant turns",
+            "unconfirmed user follows an unconfirmed assistant"
+        }
+        For index As Integer = 0 To invalid.Length - 1
+            Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, invalid(index), allowNew:=True))
+            Assert.StartsWith(expected(index), ChatbotWebClient.GrokTurnOrderProblem(baseline, invalid(index), allowNew:=True))
+            ' A subsequent consistent observation is valid against the unchanged baseline.
+            Assert.True(ChatbotWebClient.GrokTurnOrderConsistent(baseline, valid, allowNew:=True))
+            Assert.Equal("", ChatbotWebClient.GrokTurnOrderProblem(baseline, valid, allowNew:=True))
+        Next
+        Assert.False(ChatbotWebClient.GrokTurnOrderConsistent(baseline, valid, allowNew:=False))
+        Assert.StartsWith("unexpected unconfirmed turn", ChatbotWebClient.GrokTurnOrderProblem(baseline, valid, allowNew:=False))
     End Sub
 
 End Class

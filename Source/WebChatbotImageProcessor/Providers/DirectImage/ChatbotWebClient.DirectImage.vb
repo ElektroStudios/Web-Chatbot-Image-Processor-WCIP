@@ -131,7 +131,14 @@ Partial Friend Class ChatbotWebClient
         Dim attr As String = Me._settings.Definition.DirectImage.PreviewNameAttribute
         Dim name As String = If(Await visible.GetAttributeAsync(attr).ConfigureAwait(False), "")
         If String.Equals(attr, "aria-label", StringComparison.Ordinal) Then name = Regex.Replace(name, "\A(?:Abrir|Open)\s+", "", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250))
-        If Not String.Equals(name, fileName, StringComparison.Ordinal) Then Return "waiting for matching attachment file name"
+        If Not String.Equals(name, fileName, StringComparison.Ordinal) Then
+            If Me._settings.Provider <> ChatProvider.Grok OrElse Not IsGrokConvertedAttachmentName(fileName, name) Then Return "waiting for matching attachment file name"
+            ' Grok can change the preview file extension while the native file
+            ' input still contains the original image. Verify that exact file
+            ' selection before accepting a preview with a different extension.
+            Dim selectedFileMatches As Boolean = Await Me._page.Locator("input[type='file']").EvaluateAllAsync(Of Boolean)("(elements, expected) => { const files = elements.flatMap(el => Array.from(el.files || [])); return files.length === 1 && files[0].name === expected; }", fileName).ConfigureAwait(False)
+            If Not selectedFileMatches Then Return "waiting for matching attachment file name"
+        End If
         If String.Equals(attr, "alt", StringComparison.Ordinal) AndAlso Not Await visible.EvaluateAsync(Of Boolean)("el => el.complete && el.naturalWidth > 0").ConfigureAwait(False) Then Return "waiting for loaded preview image"
         If requireSend Then
             Dim send As ILocator = Me._page.Locator(Me._settings.SendSelector)
@@ -207,6 +214,7 @@ Partial Friend Class ChatbotWebClient
         Dim grokUserNode As String = ""
         Dim grokResponseNode As String = ""
         Dim grokIdentityUnverified As Boolean = False
+        Dim grokLastOrderProblem As String = ""
         Dim scrollPending As Boolean = Me._settings.AutoScrollAfterSubmit
         While timer.Elapsed < TimeSpan.FromSeconds(Me._settings.ResponseTimeoutSeconds)
             token.ThrowIfCancellationRequested()
@@ -236,7 +244,21 @@ Partial Friend Class ChatbotWebClient
                 Dim nodeTokens As New Dictionary(Of String, String)(StringComparer.Ordinal)
                 Dim mounted As String() = Await Me.ReadGrokMountedTurnsAsync(nodeTokens).ConfigureAwait(False)
                 Dim baseline As String() = Me.GrokLogicalTurns()
-                If Not GrokTurnOrderConsistent(baseline, mounted, allowNew:=True) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Grok message identities changed or are ambiguous. Queue stopped to avoid using the wrong response."}
+                Dim orderProblem As String = GrokTurnOrderProblem(baseline, mounted, allowNew:=True)
+                If orderProblem.Length > 0 Then
+                    ' A single inconsistent observation during generation is not
+                    ' proof that the conversation changed. Discard the snapshot,
+                    ' retain confirmed history and provisional node evidence, and
+                    ' wait for a valid snapshot within the existing response timeout.
+                    ' Never classify, download or resend based on an invalid snapshot.
+                    grokLastOrderProblem = orderProblem
+                    grokIdentityUnverified = True
+                    stable = 0
+                    signature = ""
+                    Me.ReportResponseProgress($"Grok response monitor: waiting for consistent message identities ({orderProblem})", lastState)
+                    Await Task.Delay(Me._settings.ResponsePollMilliseconds, token).ConfigureAwait(False)
+                    Continue While
+                End If
                 ' A viewport can temporarily omit every known turn or the new pair.
                 ' Wait for continuity evidence instead of classifying a remounted old image.
                 If Me._grokConversationPath.Length = 0 OrElse (baseline.Length > 0 AndAlso Not mounted.Any(Function(key As String) baseline.Contains(key, StringComparer.Ordinal))) Then
@@ -356,7 +378,18 @@ Partial Friend Class ChatbotWebClient
                             Dim confirmedNodes As New Dictionary(Of String, String)(StringComparer.Ordinal)
                             Dim confirmed As String() = Await Me.ReadGrokMountedTurnsAsync(confirmedNodes).ConfigureAwait(False)
                             Dim baseline As String() = Me.GrokLogicalTurns()
-                            If Not GrokTurnOrderConsistent(baseline, confirmed, allowNew:=True) Then Return New GenerationResult With {.State = JobStatus.Failed, .Detail = "Grok message identities changed before confirming the response. Queue stopped."}
+                            Dim confirmationProblem As String = GrokTurnOrderProblem(baseline, confirmed, allowNew:=True)
+                            If confirmationProblem.Length > 0 Then
+                                ' Confirmation can race a DOM update too. Discard all
+                                ' completion evidence and require a fresh valid sample.
+                                grokLastOrderProblem = confirmationProblem
+                                grokIdentityUnverified = True
+                                stable = 0
+                                signature = ""
+                                Me.ReportResponseProgress($"Grok response monitor: waiting for consistent message identities before confirmation ({confirmationProblem})", lastState)
+                                Await Task.Delay(Me._settings.ResponsePollMilliseconds, token).ConfigureAwait(False)
+                                Continue While
+                            End If
                             Dim confirmedUsers As String() = ProjectGrokMountedTurns(Me._directUsers, confirmed, "u:")
                             Dim confirmedResponses As String() = ProjectGrokMountedTurns(Me._directResponses, confirmed, "a:")
                             ' A UUID can change after the initial snapshot but before
@@ -427,8 +460,11 @@ Partial Friend Class ChatbotWebClient
         End While
         ' A submitted Grok turn that cannot be re-identified is not an ordinary
         ' generation timeout. Stop for inspection rather than replay the request.
-        If Me._settings.Provider = ChatProvider.Grok AndAlso grokIdentityUnverified Then
-            Return New GenerationResult With {.State = JobStatus.Failed, .Detail = $"Grok conversation continuity or the submitted turn could not be verified before the timeout. Queue stopped; no request was resent. Last observation: {lastState}"}
+        If Me._settings.Provider = ChatProvider.Grok AndAlso (grokIdentityUnverified OrElse grokLastOrderProblem.Length > 0) Then
+            ' Even if a later snapshot is valid but no result is confirmed, do
+            ' not turn an ambiguous submitted request into an automatic resend.
+            Dim orderDetail As String = If(grokLastOrderProblem.Length > 0, $" Last inconsistent snapshot: {grokLastOrderProblem}.", "")
+            Return New GenerationResult With {.State = JobStatus.Failed, .Detail = $"Grok conversation continuity or the submitted turn could not be verified before the timeout. Queue stopped; no request was resent. Last observation: {lastState}{orderDetail}"}
         End If
         If Me._settings.Provider = ChatProvider.MetaAI AndAlso (Me._metaAIRecoveredPath.Length > 0 OrElse (Me._metaAIHomeSubmission AndAlso observedUser.Length = 0)) Then
             Return New GenerationResult With {.State = JobStatus.Failed, .Detail = $"Meta AI submission could not be resolved before the response timeout. Queue stopped; no request was resent. Last observation: {lastState}"}

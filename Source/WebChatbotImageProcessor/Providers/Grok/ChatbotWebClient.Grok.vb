@@ -10,6 +10,7 @@ Option Infer Off
 
 Imports System
 Imports System.Collections.Generic
+Imports System.IO
 Imports System.Linq
 Imports System.Text.RegularExpressions
 Imports System.Threading.Tasks
@@ -26,6 +27,27 @@ Partial Friend Class ChatbotWebClient
     Private _grokConversationPath As String = ""
     ''' <summary>Exact artifact path confirmed when Grok exposes both a tool image and an artifact image.</summary>
     Private _grokDownloadArtifactLabel As String = ""
+
+    ''' <summary>Determines whether Grok changed only the extension of an attachment preview name.</summary>
+    ''' <param name="fileName">The original source file name.</param>
+    ''' <param name="previewName">The file name extracted from the attachment preview.</param>
+    ''' <returns>True when the names differ only by a conventional file extension; otherwise, false.</returns>
+    Friend Shared Function IsGrokConvertedAttachmentName(fileName As String, previewName As String) As Boolean
+        If String.IsNullOrEmpty(fileName) OrElse String.IsNullOrEmpty(previewName) OrElse String.Equals(fileName, previewName, StringComparison.Ordinal) Then Return False
+        Dim sourceExtension As String = Path.GetExtension(fileName)
+        Dim previewExtension As String = Path.GetExtension(previewName)
+        Const extensionPattern As String = "\A\.[A-Za-z0-9]+\z"
+        If Not Regex.IsMatch(sourceExtension, extensionPattern, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250)) OrElse
+           Not Regex.IsMatch(previewExtension, extensionPattern, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250)) Then Return False
+        Dim sourceStem As String = Path.GetFileNameWithoutExtension(fileName)
+        If String.IsNullOrEmpty(sourceStem) OrElse sourceStem.Contains("/"c) OrElse sourceStem.Contains("\"c) Then Return False
+        ' Grok may convert uploaded images to a different format. Do not bind
+        ' preview verification to a particular pair of extensions. Compare the
+        ' complete file names, not merely the last path component; only the
+        ' extension may differ. The exact original file input is verified separately.
+        Return String.Equals(previewName, sourceStem & previewExtension, StringComparison.Ordinal) AndAlso
+               String.Equals(fileName, sourceStem & sourceExtension, StringComparison.Ordinal)
+    End Function
 
     ''' <summary>Identifies Grok image viewer buttons that reference workspace image artifacts.</summary>
     Private Const GrokArtifactButtonSelector As String = "button[aria-label^='/workspace/artifacts/imagine_images/']"
@@ -166,7 +188,16 @@ Partial Friend Class ChatbotWebClient
     ''' <returns>True when the snapshot has valid, unique identities in logical order.</returns>
     ''' <remarks>Continuity anchors and the conversation URL are checked separately by the caller.</remarks>
     Friend Shared Function GrokTurnOrderConsistent(baseline As String(), mounted As String(), allowNew As Boolean) As Boolean
-        If mounted Is Nothing Then Return False
+        Return GrokTurnOrderProblem(baseline, mounted, allowNew).Length = 0
+    End Function
+
+    ''' <summary>Describes the first invalid observation without accepting it as conversation history.</summary>
+    ''' <param name="baseline">The ordered confirmed turn identities.</param>
+    ''' <param name="mounted">The current atomic DOM observation.</param>
+    ''' <param name="allowNew">True only while monitoring an intentional submission.</param>
+    ''' <returns>An empty string for a valid observation; otherwise a technical diagnostic.</returns>
+    Friend Shared Function GrokTurnOrderProblem(baseline As String(), mounted As String(), allowNew As Boolean) As String
+        If mounted Is Nothing Then Return "no DOM snapshot"
         Dim known As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
         For index As Integer = 0 To baseline.Length - 1
             known.Add(baseline(index), index)
@@ -176,28 +207,31 @@ Partial Friend Class ChatbotWebClient
         Dim newUser As Boolean = False
         Dim newAssistant As Boolean = False
         For Each key As String In mounted
-            If String.IsNullOrEmpty(key) OrElse Not Regex.IsMatch(key, "\A(?:u:turn-heading-|a:response-)[A-Za-z0-9_-]+\z", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250)) OrElse Not seen.Add(key) Then Return False
+            If String.IsNullOrEmpty(key) OrElse Not Regex.IsMatch(key, "\A(?:u:turn-heading-|a:response-)[A-Za-z0-9_-]+\z", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250)) Then Return "invalid or incomplete mounted turn identity"
+            If Not seen.Add(key) Then Return $"duplicate mounted turn identity ({key})"
             Dim position As Integer
             If known.TryGetValue(key, position) Then
                 ' Reappearing confirmed turns are not new messages. Surviving
                 ' identities must form an ordered subsequence of the full history.
-                If newUser OrElse newAssistant OrElse position <= lastKnown Then Return False
+                If newUser OrElse newAssistant Then Return $"confirmed turn follows an unconfirmed turn ({key})"
+                If position <= lastKnown Then Return $"confirmed turns are out of order ({key})"
                 lastKnown = position
             Else
-                If Not allowNew Then Return False
+                If Not allowNew Then Return $"unexpected unconfirmed turn ({key})"
                 ' The new turn may itself be partially unmounted. Accept at most
                 ' one new identity per role, and require user-before-assistant
                 ' whenever both are mounted in the same snapshot.
                 If key.StartsWith("u:", StringComparison.Ordinal) Then
-                    If newUser OrElse newAssistant Then Return False
+                    If newUser Then Return $"multiple unconfirmed user turns ({key})"
+                    If newAssistant Then Return $"unconfirmed user follows an unconfirmed assistant ({key})"
                     newUser = True
                 Else
-                    If newAssistant Then Return False
+                    If newAssistant Then Return $"multiple unconfirmed assistant turns ({key})"
                     newAssistant = True
                 End If
             End If
         Next
-        Return True
+        Return ""
     End Function
 
     ''' <summary>Projects a mounted new identity onto the complete confirmed role history.</summary>
