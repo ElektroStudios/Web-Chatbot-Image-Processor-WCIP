@@ -14,9 +14,9 @@ You must read the current terms of each service and decide whether your use is p
 
 ## 3. Your content and privacy
 
-The images and prompts you process are uploaded to third-party services, which handle them under their own terms and privacy policies, and may store, review or use them for training.
+WCIP sends your images and prompts, through your own Chrome session, to the chatbot you select: Google Gemini, OpenAI ChatGPT, xAI Grok or Meta AI. That provider (Google, OpenAI, xAI or Meta) handles them under its own terms and privacy policy, and may store, review or use them for model training.
 
-You are solely responsible for having the necessary rights and consents for every file you process, including images showing other people, and for complying with copyright, data protection and any other applicable laws. Do not use WCIP with confidential material, or to create unlawful, deceptive or harmful content.
+You are solely responsible for having the necessary rights and consents for every file you process.
 
 ## 4. Generated results
 
