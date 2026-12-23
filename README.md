@@ -60,6 +60,8 @@ winforms
 
 ------------------
 
+> ⚠️ **Important:** WCIP automates third-party web interfaces, which their terms may not allow. Read the [Legal Notice and Disclaimer](LEGAL.md) before use.
+
 ## 👋 Introduction
 
 **Web Chatbot Image Processor (WCIP)** is a Windows desktop application that automates batch AI-powered image editing through the web interfaces of **Google Gemini**, **OpenAI ChatGPT**, **xAI Grok** and **Meta AI**.
