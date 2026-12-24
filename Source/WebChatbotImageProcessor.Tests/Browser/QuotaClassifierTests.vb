@@ -47,4 +47,15 @@ Public NotInheritable Class QuotaClassifierTests
     Public Sub ClassifiesQuotaResponses(expected As Boolean, message As String)
         Xunit.Assert.Equal(expected, ResponseClassifier.IsQuota(message))
     End Sub
+
+    <Theory>
+    <InlineData("Puedo crear imágenes de personas reales, pero no una como esa. ¿Quieres que te ayude con otra imagen de esa persona?")>
+    <InlineData("Puedo generar imágenes de personas reales, pero no una como esta.")>
+    <InlineData("Puedo editar fotografías, pero no esa imagen.")>
+    <InlineData("I can create images of real people, but not one like that.")>
+    Public Sub IsRefusal_RecognizesConditionalRefusal(response As String)
+
+        Assert.True(ResponseClassifier.IsRefusal(response))
+
+    End Sub
 End Class

@@ -1252,7 +1252,16 @@ Partial Friend Class ChatbotWebClient
                     Me.ReportResponseProgress($"ChatGPT response monitor: new response identified; user matches={DisplayFormatting.Number(users)}; generating={busy}; complete={done}; images={DisplayFormatting.Number(imageCount)}; share controls={DisplayFormatting.Number(downloads)}; {turnDiagnostic}", lastDiagnostic)
                 Else
                     ' Retain the proven Gemini completion logic.
-                    ready = Not busy AndAlso (done OrElse geminiRoute <> GeminiDownloadRoute.None) AndAlso (sendAvailable OrElse done)
+                    Dim refusalReady As Boolean =
+                        Not busy AndAlso
+                        sendAvailable AndAlso
+                        imageCount = 0 AndAlso
+                        geminiRoute = GeminiDownloadRoute.None AndAlso
+                        ResponseClassifier.IsRefusal(text)
+
+                    ready = Not busy AndAlso
+                            ((done OrElse geminiRoute <> GeminiDownloadRoute.None) AndAlso
+                             (sendAvailable OrElse done) OrElse refusalReady)
                 End If
                 If isChatGPT AndAlso AppSettings.SelectorConfigured(Me._settings.ImageChoiceSelector) Then
                     ' Resolve the choice in the validated new turn, not in older virtualized turns.
