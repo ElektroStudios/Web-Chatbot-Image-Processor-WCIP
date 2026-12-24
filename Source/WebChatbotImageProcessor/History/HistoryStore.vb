@@ -339,6 +339,29 @@ Friend Class HistoryStore
         Return HashContent(stream, False, unused, token)
     End Function
 
+    ''' <summary>Verifies a source stream against its recorded current or legacy content fingerprint.</summary>
+    ''' <param name="stream">The readable source stream.</param>
+    ''' <param name="expected">The fingerprint stored in history.</param>
+    ''' <param name="token">The operation cancellation token.</param>
+    ''' <returns>True when the content matches the historical record.</returns>
+    Friend Shared Function MatchesFingerprint(stream As Stream, expected As String, token As CancellationToken) As Boolean
+        Dim legacyDigest As String = Nothing
+        Dim needsLegacy As Boolean = IsLegacyHash(expected)
+        Dim digest As String = HashContent(stream, needsLegacy, legacyDigest, token)
+        Return String.Equals(expected, If(needsLegacy, legacyDigest, digest), StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    ''' <summary>Verifies a source file against its recorded content fingerprint.</summary>
+    ''' <param name="filePath">The source or archive path.</param>
+    ''' <param name="expected">The fingerprint stored in history.</param>
+    ''' <param name="token">The operation cancellation token.</param>
+    ''' <returns>True when the content matches the historical record.</returns>
+    Friend Shared Function MatchesFingerprint(filePath As String, expected As String, token As CancellationToken) As Boolean
+        Using stream As New FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan)
+            Return MatchesFingerprint(stream, expected, token)
+        End Using
+    End Function
+
     ''' <summary>Identifies an unversioned SHA-256 digest that requires legacy history matching.</summary>
     ''' <param name="value">The stored content fingerprint to classify.</param>
     ''' <returns>True if the value is a legacy SHA-256 fingerprint; otherwise, False.</returns>
@@ -411,13 +434,60 @@ Friend Class HistoryStore
     Private Shared Function IsInSourceScope(filePath As String, sourceDirectory As String, includeSubdirectories As Boolean) As Boolean
         If String.IsNullOrWhiteSpace(filePath) OrElse Not Path.IsPathFullyQualified(filePath) Then Return False
         Dim relative As String = Path.GetRelativePath(sourceDirectory, filePath)
-        If Path.IsPathRooted(relative) OrElse String.Equals(relative, "..", StringComparison.Ordinal) OrElse
+        If Path.IsPathRooted(relative) OrElse String.Equals(relative, ".", StringComparison.Ordinal) OrElse
+            String.Equals(relative, "..", StringComparison.Ordinal) OrElse
             relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal) Then Return False
         Return includeSubdirectories OrElse String.IsNullOrEmpty(Path.GetDirectoryName(relative))
     End Function
 
+    ''' <summary>Returns the configured archive prefix when it is nested inside the source folder.</summary>
+    ''' <param name="settings">The active provider settings.</param>
+    ''' <returns>The archive prefix, or an empty string when no exclusion is needed.</returns>
+    Private Shared Function GetArchivePrefix(settings As AppSettings) As String
+        If Not String.IsNullOrWhiteSpace(settings.ProcessedDirectory) AndAlso Path.IsPathFullyQualified(settings.ProcessedDirectory) Then
+            Try
+                Dim archive As String = Path.GetFullPath(settings.ProcessedDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                Dim source As String = Path.GetFullPath(settings.SourceDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                If archive.StartsWith(source & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) Then Return archive & Path.DirectorySeparatorChar
+            Catch ex As ArgumentException When Not settings.MoveOriginals
+                ' An unused folder setting must not prevent scanning.
+            Catch ex As NotSupportedException When Not settings.MoveOriginals
+                ' An unused folder setting must not prevent scanning.
+            End Try
+        End If
+        Return ""
+    End Function
+
+    ''' <summary>Returns existing history records in the configured source scope without discovering, hashing or saving files.</summary>
+    ''' <param name="settings">The selected source folder, recursion and archive settings.</param>
+    ''' <param name="token">The operation cancellation token.</param>
+    ''' <returns>The live committed history records, including explicitly requeued archived originals.</returns>
+    Friend Function GetSourceJobs(settings As AppSettings, token As CancellationToken) As List(Of ImageJob)
+        token.ThrowIfCancellationRequested()
+        Dim sourceDirectory As String = Path.GetFullPath(settings.SourceDirectory)
+        Dim archivePrefix As String = GetArchivePrefix(settings)
+        Dim archived As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each job As ImageJob In Me._jobs
+            token.ThrowIfCancellationRequested()
+            If Not String.IsNullOrWhiteSpace(job.MovedPath) Then archived.Add(job.MovedPath & "|" & job.ContentHash)
+        Next
+        Dim result As New List(Of ImageJob)()
+        For Each job As ImageJob In Me._jobs
+            token.ThrowIfCancellationRequested()
+            If Not IsInSourceScope(job.FilePath, sourceDirectory, settings.IncludeSubdirectories) Then Continue For
+            If String.IsNullOrWhiteSpace(job.MovedPath) Then
+                Dim original As String = Path.GetFullPath(job.FilePath)
+                If archivePrefix.Length > 0 AndAlso original.StartsWith(archivePrefix, StringComparison.OrdinalIgnoreCase) Then Continue For
+                If archived.Contains(original & "|" & job.ContentHash) Then Continue For
+            End If
+            result.Add(job)
+        Next
+        token.ThrowIfCancellationRequested()
+        Return result
+    End Function
+
     ''' <summary>Returns the eligible jobs in Windows natural order using their original paths.</summary>
-    ''' <param name="jobs">The committed jobs discovered for the current source collection.</param>
+    ''' <param name="jobs">The committed jobs in the current source collection.</param>
     ''' <param name="autoDownload">Whether automatic downloading is enabled.</param>
     ''' <returns>The naturally ordered processing queue.</returns>
     Friend Shared Function GetQueueJobs(jobs As IEnumerable(Of ImageJob), autoDownload As Boolean) As List(Of ImageJob)
@@ -477,18 +547,7 @@ Friend Class HistoryStore
             End If
         Next
         Dim result As New List(Of ImageJob)()
-        Dim archivePrefix As String = ""
-        If Not String.IsNullOrWhiteSpace(settings.ProcessedDirectory) AndAlso Path.IsPathFullyQualified(settings.ProcessedDirectory) Then
-            Try
-                Dim archive As String = Path.GetFullPath(settings.ProcessedDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                Dim source As String = Path.GetFullPath(settings.SourceDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                If archive.StartsWith(source & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) Then archivePrefix = archive & Path.DirectorySeparatorChar
-            Catch ex As ArgumentException When Not settings.MoveOriginals
-                ' An unused folder setting must not prevent scanning.
-            Catch ex As NotSupportedException When Not settings.MoveOriginals
-                ' An unused folder setting must not prevent scanning.
-            End Try
-        End If
+        Dim archivePrefix As String = GetArchivePrefix(settings)
         ' Do not use OrderBy on the enumerator: it buffers the entire tree before
         ' yielding the first file, preventing timely cancellation during discovery.
         Dim files As New List(Of String)()

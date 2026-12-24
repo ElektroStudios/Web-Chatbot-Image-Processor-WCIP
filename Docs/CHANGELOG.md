@@ -1,6 +1,15 @@
 ﻿# Web Chatbot Image Processor (WCIP) Change Log 📋
 
-## v1.0.4 *(current)* 🆕
+## v1.0.5 *(current)* 🆕
+
+#### 🛠️ Fixes:
+- Fixed Gemini waiting until the response timeout before recognizing explicit textual refusals when image download controls and completion markers are absent.
+
+#### 🌟 Improvements:
+- Separated explicit folder discovery from queue processing. **Scan folder** registers new or changed images, while **Start queue** processes only eligible history records in the selected source collection without rescanning. Deleted records remain excluded until explicitly scanned again, including after restarting WCIP.
+- Missing, inaccessible or changed source files are skipped without submitting requests; use **Scan folder** to register changed content. Existing archived originals can still be requeued.
+
+## v1.0.4
 
 #### 🛠️ Fixes:
 - Fixed Grok queues stopping when scrolling, resizing or automatic page updates temporarily unmount and remount conversation messages. Confirmed message identities and response-local download verification are preserved independently of the rendered viewport.

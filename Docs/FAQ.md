@@ -14,6 +14,10 @@ WCIP does not provide a chatbot subscription. Whether a free or paid account can
 
 By default, the option to move originals is disabled. If you enable it, eligible originals are moved to the configured archive folder after successful download. Use a separate folder and test with copies before a large batch.
 
+### Do I have to scan the folder before every queue run?
+
+No. **Scan folder** discovers new or changed files and registers them in History. **Start queue** processes only eligible records already saved for the selected source folder and subfolder scope. Deleting a record keeps it out of subsequent queue runs, including after restarting WCIP. Explicitly scanning again can rediscover files still on disk.
+
 ### Why is my generated image not marked Completed?
 
 With automatic downloads disabled, a generated result remains `Generated`. A successful download (and archive move when required) completes the normal workflow. Manual status changes are possible in History.

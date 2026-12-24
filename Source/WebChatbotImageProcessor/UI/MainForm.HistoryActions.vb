@@ -16,7 +16,7 @@ Imports WebChatbotImageProcessor.Theming
 
 ''' <summary>Implements history keyboard navigation, image context actions and queue-safe manual state changes.</summary>
 Partial Public Class MainForm
-    ''' <summary>Indicates that discovery and initial quota reconciliation have completed for the active queue.</summary>
+    ''' <summary>Indicates that history-based admission and initial quota reconciliation have completed for the active queue.</summary>
     Private _queueHistoryReady As Boolean
     ''' <summary>Identifies the job reserved by the queue, including preparation, retries and finalization.</summary>
     Private _activeHistoryJobKey As String = ""

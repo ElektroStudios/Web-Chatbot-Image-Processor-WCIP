@@ -32,7 +32,7 @@ Partial Public Class MainForm
     End Function
 
     ''' <summary>Processes multi-step jobs without mixing the context of different source images.</summary>
-    ''' <param name="pending">The pending jobs discovered for this run.</param>
+    ''' <param name="pending">The eligible history jobs admitted to this run.</param>
     ''' <param name="steps">The validated immutable-for-this-run prompt snapshot.</param>
     ''' <param name="token">The operation cancellation token.</param>
     ''' <returns>A task that completes when processing stops.</returns>
@@ -45,10 +45,7 @@ Partial Public Class MainForm
             If job Is Nothing OrElse Not job.IsQueueEligible(Me._settings.AutoDownload) Then Continue For
             Me._activeHistoryJobKey = JobKey(job)
             Me.UpdateHistoryActions()
-            If Not File.Exists(job.ProcessingPath) Then
-                Await Me.SkipUnavailableSourceAsync(job, "Source file is missing or inaccessible. No request sent.").ConfigureAwait(True)
-                Continue For
-            End If
+            If Not Await Me.VerifyQueuedSourceAsync(job, token).ConfigureAwait(True) Then Continue For
             If job.Status = JobStatus.MovePending Then
                 If Not HasSavedDownload(job) OrElse Not SequenceDownloadsAvailable(job) Then
                     job.SequenceRequiresReview = job.SequenceResults IsNot Nothing AndAlso job.SequenceResults.Count > 0
@@ -76,7 +73,7 @@ Partial Public Class MainForm
             If Not Await Me.ProcessPromptSequenceAsync(job, steps, token).ConfigureAwait(True) Then Return
             If job IsNot pending(pending.Count - 1) Then Await Task.Delay(Me._settings.InterRequestDelayMilliseconds, token).ConfigureAwait(True)
         Next
-        Me._status.Text = "Queue completed. Chrome remains open for manual downloads."
+        Me._status.Text = If(Me._web.IsOpen, "Queue completed. Chrome remains open for manual downloads.", "Queue completed.")
         Me.Log(Me._status.Text)
     End Function
 
@@ -260,8 +257,7 @@ Partial Public Class MainForm
         Dim sourcePath As String = job.ProcessingPath
         If attach Then
             Using stream As New FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read)
-                Dim actualHash As String = Await Task.Run(Function() HistoryStore.Hash(stream, token), token).ConfigureAwait(True)
-                If Not String.Equals(actualHash, job.ContentHash, StringComparison.OrdinalIgnoreCase) Then Throw New IOException("Source changed after scan. No request was sent.")
+                If Not Await Task.Run(Function() HistoryStore.MatchesFingerprint(stream, job.ContentHash, token), token).ConfigureAwait(True) Then Throw New IOException("Source changed since discovery. Use Scan folder to register the new content. No request was sent.")
                 Await Me._web.PrepareAsync(sourcePath, NormalizeLineEndings(prompt), token, requireEmptyDraft:=True).ConfigureAwait(True)
             End Using
         Else

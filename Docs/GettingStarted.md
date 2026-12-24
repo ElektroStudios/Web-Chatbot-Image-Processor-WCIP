@@ -54,7 +54,7 @@ For another language, consult the [Codegen Guide](Codegen.md) for selector calib
 2. Choose an **Output folder** and enable **Automatically download generated AI images** if you want WCIP to save generated images.
 3. Enter your image-editing instructions in **Prompt sequence**, with the first prompt selected. For chained edits, click **Add** and configure each additional prompt. Start with a small test collection and requests supported by the selected service. See [Prompt sequences](UserGuide.md#prompt-sequences).
 4. Leave **Move source images after successful download** disabled until you are satisfied with the output. If enabled, configure a separate archive folder first.
-5. Optionally click **Scan folder** to discover files before sending anything. **Start queue** also scans automatically.
+5. Click **Scan folder** to discover and register images in History. Review the records and remove or mark any you do not want to process. Repeat this step only when you want to discover new or changed files. **Start queue** never scans automatically.
 6. Click **Start queue** and monitor the **Activity Log**. Use **Stop** to request cancellation; an operation already in progress may need time to finish.
 7. Open **History**, select a single record, and inspect its original and generated preview when available. Use **Open downloads** to access the output directory.
 

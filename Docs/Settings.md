@@ -12,7 +12,7 @@ These options are configured on the **Processing** tab rather than in the proper
 | :--- | :--- |
 | Source folder | `Pictures\Source Images`; choose your own input folder. |
 | Output folder | Provider-specific directory under Pictures; see [Supported Providers](Providers.md). |
-| Include subfolders | Off; enable to scan nested source directories. |
+| Include subfolders | Off; enable to discover nested source directories and admit their existing history records when starting the queue. |
 | Chrome executable | Configured path; Chrome discovery checks supported installations if the configured path cannot be resolved. |
 | Prompt sequence | A provider-local ordered list. Uncheck **Enable sequential prompting** to run only the first prompt without deleting the other steps. A single active step retains the previous prompt behavior. |
 | Attach original image | Mandatory for step 1; optional for later steps. Off sends text only in the same conversation. |

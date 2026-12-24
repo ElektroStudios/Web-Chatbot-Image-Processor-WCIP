@@ -104,7 +104,7 @@ Partial Public Class MainForm
     Friend WithEvents _gridFrame As DarkTable
     ''' <summary>Displays the current provider's editable settings in a property grid.</summary>
     Friend WithEvents _properties As DarkPropertyGrid
-    ''' <summary>Starts image discovery and queue processing.</summary>
+    ''' <summary>Starts processing eligible history records.</summary>
     Friend WithEvents _start As DarkButton
     ''' <summary>Requests cancellation of the active queue or scan.</summary>
     Friend WithEvents _stop As DarkButton
