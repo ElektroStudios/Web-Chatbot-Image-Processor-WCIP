@@ -174,7 +174,7 @@ Partial Friend Class ChatbotWebClient
                 const stem = target[1];
                 if (stem === source[1]) return true;
                 if (!stem.startsWith(source[1])) return false;
-                return /^\s*\(\d+\)$/.test(stem.slice(source[1].length));
+                return /^\s*\(\d+(?:-\d+)?\)$/.test(stem.slice(source[1].length));
             };
             if (!matches(expected, displayed)) return 0;
             return image.complete && image.naturalWidth > 0 && image.naturalHeight > 0 ? 1 : 0;
