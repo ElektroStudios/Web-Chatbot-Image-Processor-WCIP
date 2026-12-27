@@ -113,7 +113,7 @@ Partial Public Class AppSettings
         Dim defaults As New Dictionary(Of String, String)(StringComparer.Ordinal) From {
             {NameOf(AppSettings.NewChatSelector), "role=button[name=/^(Nuevo chat|New chat)$/i]"},
             {NameOf(AppSettings.SidebarMenuSelector), "role=button[name=/^(Mostrar barra lateral|Show sidebar|Open sidebar)$/i]"},
-            {NameOf(AppSettings.EditorSelector), "role=textbox[name=/^(Pregunta a ChatGPT|Ask ChatGPT|Ask anything|Message ChatGPT)$/i]"},
+            {NameOf(AppSettings.EditorSelector), "role=textbox[name=/^(Pregunta a ChatGPT|Ask ChatGPT|Ask anything|Message ChatGPT|Trabaja con ChatGPT|Work with ChatGPT)$/i]"},
             {NameOf(AppSettings.AttachmentMenuSelector), "role=button[name=/^(Añadir archivos y más|Add files and more|Add attachments|Add files and tools)$/i]"},
             {NameOf(AppSettings.UploadActionSelector), "role=button[name=/^(Añadir fotos y archivos|Add photos (?:and|&) files|Add files and photos|Upload files)\b/i]"},
             {NameOf(AppSettings.SendSelector), "role=button[name=/^(Enviar|Send|Send message|Send prompt)$/i]"},
