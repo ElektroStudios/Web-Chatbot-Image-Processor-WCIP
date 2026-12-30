@@ -20,7 +20,20 @@ permissions:
   contents: read
 
 jobs:
+  # Fail fast before starting the application build.
+  preflight:
+    permissions:
+      contents: read
+    uses: ElektroStudios/Reusable-Workflows/.github/workflows/release-preflight.yml@main
+    with:
+      installer-archive: '# Inno Setup source-code.zip'
+      changelog-path: 'Docs/CHANGELOG.md'
+      executable: 'WebChatbotImageProcessor.dll'
+      replace-app-payload: false
+      mode: ${{ inputs.mode }}
+
   build:
+    needs: preflight
     runs-on: windows-2025-vs2026
     env:
       DOTNET_NOLOGO: 'true'
@@ -159,6 +172,9 @@ jobs:
 
           Write-Host 'Staged the published application, trimmed Playwright driver, prompt and license.'
 
+      - name: Collect resolved dependency metadata
+        uses: ElektroStudios/Reusable-Workflows/.github/actions/collect-release-dependencies@main
+
       - name: Upload application binaries
         uses: actions/upload-artifact@v4
         with:
@@ -169,11 +185,16 @@ jobs:
           retention-days: 1
 
   release:
-    needs: build
+    needs: [preflight, build]
     permissions:
       contents: write
+      attestations: write
+      id-token: write
     uses: ElektroStudios/Reusable-Workflows/.github/workflows/inno-setup-release.yml@main
     with:
+      expected-version: ${{ needs.preflight.outputs.version }}
+      # Private repositories require GitHub Enterprise Cloud for attestations.
+      attest-artifacts: ${{ github.event.repository.private == false }}
       installer-archive: '# Inno Setup source-code.zip'
       changelog-path: 'Docs/CHANGELOG.md'
       # Read the file version from the managed application assembly.
