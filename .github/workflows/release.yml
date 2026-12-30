@@ -1,0 +1,192 @@
+# Build and test the Windows application and prepare its Inno Setup distribution.
+# Releases are never published automatically; draft mode requires manual publication.
+name: Publish Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      # build-only generates both packages without creating a tag or release.
+      # draft creates a draft release for manual review and publication.
+      mode:
+        description: Publication mode
+        type: choice
+        required: true
+        default: build-only
+        options:
+          - build-only
+          - draft
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          submodules: recursive
+
+      - name: Resolve .NET SDK requirements from projects
+        id: frameworks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $projects = @(
+              'Source/WebChatbotImageProcessor/WebChatbotImageProcessor.vbproj',
+              'Source/WebChatbotImageProcessor.Tests/WebChatbotImageProcessor.Tests.vbproj'
+          )
+          $versions = @()
+          foreach ($project in $projects) {
+              $properties = (& dotnet msbuild $project -nologo -p:Configuration=Release -getProperty:TargetFramework,TargetFrameworks | Out-String)
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Cannot evaluate project frameworks: $project"
+              }
+              $values = ($properties | ConvertFrom-Json).Properties
+              $frameworks = @($values.TargetFramework, ($values.TargetFrameworks -split ';')) | ForEach-Object { $_ } | Where-Object { $_ }
+              if (-not $frameworks) {
+                  throw "No target framework found in $project"
+              }
+              foreach ($framework in $frameworks) {
+                  # Use the project-selected framework; install its SDK and runtime side by side.
+                  if ($framework -match '^net(\d+)\.(\d+)(?:-|$)') {
+                      $versions += "$($Matches[1]).$($Matches[2]).x"
+                  }
+              }
+          }
+          $versions = @($versions | Sort-Object -Unique)
+          'versions<<SDK_VERSIONS' | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          $versions | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          'SDK_VERSIONS' | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Install project runtime SDKs
+        if: steps.frameworks.outputs.versions != ''
+        uses: actions/setup-dotnet@2016bd2012dba4e32de620c46fe006a3ac9f0602 # v5.0.1
+        with:
+          dotnet-version: ${{ steps.frameworks.outputs.versions }}
+
+      - name: Restore and build solution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $solution = 'Source/WebChatbotImageProcessor.sln'
+          & dotnet restore $solution
+          if ($LASTEXITCODE -ne 0) {
+              throw "Restore failed: $LASTEXITCODE"
+          }
+          & dotnet build $solution -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) {
+              throw "Build failed: $LASTEXITCODE"
+          }
+
+      - name: Run existing unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $results = Join-Path $env:RUNNER_TEMP 'test-results'
+          New-Item -ItemType Directory -Path $results | Out-Null
+          $projects = @(
+              'Source/WebChatbotImageProcessor.Tests/WebChatbotImageProcessor.Tests.vbproj'
+          )
+          foreach ($project in $projects) {
+              $name = [IO.Path]::GetFileNameWithoutExtension($project)
+              $reportPath = Join-Path $results "$name.trx"
+
+              # Use the existing test project and its normal runner; no live application sessions.
+              & dotnet test $project -c Release --no-build --results-directory $results --logger "trx;LogFileName=$name.trx" --logger "console;verbosity=detailed" --blame-hang --blame-hang-timeout 2m --blame-hang-dump-type none
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Unit tests failed in ${name}: $LASTEXITCODE"
+              }
+
+              [xml]$report = Get-Content -LiteralPath $reportPath -Raw
+              $counters = $report.SelectSingleNode("//*[local-name()='ResultSummary']/*[local-name()='Counters']")
+              if ($null -eq $counters -or [int]$counters.GetAttribute('executed') -le 0 -or [int]$counters.GetAttribute('failed') -ne 0) {
+                  throw "No tests executed or test failures detected in $name."
+              }
+              Write-Host "$($name): $($counters.GetAttribute('passed')) passed, $($counters.GetAttribute('total')) total, $($counters.GetAttribute('notExecuted')) not executed."
+          }
+
+      - name: Publish framework-dependent Windows x64 application
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $project = 'Source/WebChatbotImageProcessor/WebChatbotImageProcessor.vbproj'
+          $target = Join-Path $env:RUNNER_TEMP 'application'
+
+          # Match AppVeyor's deployment, allowing the project to select its framework.
+          # The publish target also executes the project's existing native/resource cleanup.
+          & dotnet publish $project -c Release -r win-x64 --self-contained false --no-restore -o $target
+          if ($LASTEXITCODE -ne 0) {
+              throw "Publish failed: $LASTEXITCODE"
+          }
+
+          Copy-Item -LiteralPath 'LICENSE' -Destination $target
+
+          # The existing TrimPlaywrightPublishOutput target removes the unused
+          # driver files. Do not replace its result with untrimmed build output.
+          $required = @(
+              'WebChatbotImageProcessor.exe',
+              'WebChatbotImageProcessor.dll',
+              'WebChatbotImageProcessor.deps.json',
+              'WebChatbotImageProcessor.runtimeconfig.json',
+              'Microsoft.Playwright.dll',
+              'Prompt.txt',
+              'LICENSE'
+          )
+          foreach ($name in $required) {
+              if (-not (Test-Path -LiteralPath (Join-Path $target $name) -PathType Leaf)) {
+                  throw "Missing published application file: $name"
+              }
+          }
+
+          $driver = Join-Path $target '.playwright'
+          if (-not (Test-Path -LiteralPath $driver -PathType Container) -or
+              @(Get-ChildItem -LiteralPath $driver -Recurse -File -Force).Count -eq 0) {
+              throw 'The published Playwright driver directory is missing or empty.'
+          }
+
+          $promptSource = Get-FileHash -LiteralPath 'Source/WebChatbotImageProcessor/Prompt.txt' -Algorithm SHA256
+          $promptOutput = Get-FileHash -LiteralPath (Join-Path $target 'Prompt.txt') -Algorithm SHA256
+          if ($promptSource.Hash -ne $promptOutput.Hash) {
+              throw 'The published Prompt.txt differs from the tracked source.'
+          }
+
+          Write-Host 'Staged the published application, trimmed Playwright driver, prompt and license.'
+
+      - name: Upload application binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: application
+          path: ${{ runner.temp }}/application/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
+
+  release:
+    needs: build
+    permissions:
+      contents: write
+    uses: ElektroStudios/Reusable-Workflows/.github/workflows/inno-setup-release.yml@main
+    with:
+      installer-archive: '# Inno Setup source-code.zip'
+      changelog-path: 'Docs/CHANGELOG.md'
+      # Read the file version from the managed application assembly.
+      executable: 'WebChatbotImageProcessor.dll'
+
+      # All application files are staged from current build outputs and tracked resources.
+      replace-app-payload: false
+
+      # Preserve native libraries and runtime configuration, not development files.
+      remove-dotnet-development-files: true
+
+      asset-prefix: 'Web Chatbot Image Processor'
+      installer-name-format: '{prefix} v{version} SETUP.exe'
+      archive-name-format: '{prefix} v{version} PORTABLE.zip'
+      artifact-name: application
+      mode: ${{ inputs.mode }}
