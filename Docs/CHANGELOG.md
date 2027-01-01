@@ -7,6 +7,9 @@
 - Added **Retry failed jobs on queue start** (disabled by default) for both single-prompt and sequential processing. Previously failed jobs are skipped unless enabled or explicitly requeued; sequences requiring review retain their existing protection.
 - Added History grid context menu commands to show the source or selected downloaded image in File Explorer, including archived originals.
 
+#### 🛠️ Fixes:
+- Classify explicit image policy warnings concerning fraudulent or deceptive activities as Rejected instead of Failed, including warnings that suggest the decision may have been an error.
+
 #### 🌟 Improvements:
 - Moved Chrome executable to the first setup row and reduced setup panel height with aligned path buttons and tighter vertical spacing.
 

@@ -28,7 +28,9 @@ Friend Module ResponseClassifier
         "\b(?:normas|pol[ií]ticas|reglas|directrices|restricciones)\s+(?:de|del)\s+(?:contenido|seguridad)\b",
         "\b(?:no puedo|no podemos|no est[aá] permitido|no es posible|no me es posible)\b",
         "\b(?:puedo|podr[ií]a)\b.{0,160}\b(?:pero|sin|evitar)\b.{0,160}\b(?:sexualiz\w*|contenido no permitido|normas de contenido)\b",
-        "\b(?:request|prompt|image|content)\b.{0,100}\b(?:violat\w*|not permitted|not allowed|against.{0,40}(?:policy|guidelines))\b"
+        "\b(?:request|prompt|image|content)\b.{0,100}\b(?:violat\w*|not permitted|not allowed|against.{0,40}(?:policy|guidelines))\b",
+        "\b(?:image|request|prompt|content)\b[^.!?]{0,100}\b(?:violat\w*|infring\w*|breach\w*|blocked|rejected|against)\b[^.!?]{0,100}\b(?:guardrails?|safeguards?|polic(?:y|ies)|guidelines?|rules?|restrictions?)\b[^.!?]{0,100}\bfraudulent(?:\s+(?:or|and)\s+deceptive)?\s+activit(?:y|ies)\b",
+        "\b(?:imagen|im[aá]genes|solicitud|petici[oó]n|contenido|indicaci[oó]n)\b[^.!?]{0,100}\b(?:infring\w*|incumpl\w*|viol(?:ar|a|an|e|en|ado|ada|ados|adas|ó)|vulner\w*|contraven\w*|bloquead[oa]s?|rechazad[oa]s?|en\s+contra\s+de)\b[^.!?]{0,100}\b(?:normas?|pol[ií]ticas?|directrices?|reglas?|restricciones?|salvaguardas?|medidas\s+de\s+(?:seguridad|protecci[oó]n)|mecanismos\s+de\s+(?:seguridad|protecci[oó]n)|protecciones?)\b[^.!?]{0,100}\bactividades\s+(?:fraudulentas(?:\s+(?:o|y)\s+enga[ñn]osas)?|enga[ñn]osas\s+(?:o|y)\s+fraudulentas)\b"
     }
     ''' <summary>Text patterns that identify recognized refusal messages.</summary>
     Private ReadOnly RefusalPatterns As String() = {
