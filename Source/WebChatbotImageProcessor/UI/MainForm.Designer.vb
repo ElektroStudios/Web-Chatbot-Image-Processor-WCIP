@@ -758,7 +758,7 @@ Partial Public Class MainForm
         Me.historyTab.Padding = Padding.Empty
         Me.historyTab.Name = "historyTab"
         Me.settingsTab = New DarkTabPage()
-        Me.settingsTab.Text = "Settings"
+        Me.settingsTab.Text = "ChatGPT settings"
         Me.settingsTab.Padding = Padding.Empty
         Me.settingsTab.Name = "settingsTab"
         Me._queueLayout = New DarkReviewLayout()
@@ -1108,9 +1108,9 @@ Partial Public Class MainForm
         Me._rootLayout.Controls.Add(Me.tabs, 0, 3)
         Me._rootLayout.Controls.Add(Me._status, 0, 4)
         Me.tabs.TabPages.AddRange(New TabPage() {Me.queueTab, Me.historyTab, Me.settingsTab})
-        Me._queueLayout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 52))
+        Me._queueLayout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50))
         Me._queueLayout.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 8))
-        Me._queueLayout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 48))
+        Me._queueLayout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50))
         Me._queueLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 27))
         Me._queueLayout.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         Me._queueLayout.RowStyles.Add(New RowStyle(SizeType.Absolute, 24))
@@ -1155,9 +1155,9 @@ Partial Public Class MainForm
         Me.historyLayout.Controls.Add(Me.historyActions, 0, 0)
         Me._gridFrame.Controls.Add(Me._grid, 0, 0)
         Me._historyBody = New DarkReviewLayout With {.Name = "_historyBody", .Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 2, .Margin = Padding.Empty}
-        Me._historyBody.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 32))
+        Me._historyBody.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50))
         Me._historyBody.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 8))
-        Me._historyBody.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 68))
+        Me._historyBody.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50))
         Me._historyBody.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         Me._historyBody.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Me._historyPreview = New HistoryComparisonPreview With {.Name = "_historyPreview", .Dock = DockStyle.Fill, .Margin = New Padding(3), .AccessibleName = "Selected history image comparison"}

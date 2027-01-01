@@ -26,7 +26,7 @@ Check the element in the state where WCIP needs it (empty composer, attached fil
 
 ## Apply and verify changes
 
-In **Settings**, edit only the relevant provider's selector properties and click **Save settings**. `(Not configured)` is the explicit marker for an unavailable optional selector. Do not replace required message identity controls with broad selectors just to make a run continue.
+In the active provider's settings tab, edit only the relevant provider's selector properties and click **Save settings**. `(Not configured)` is the explicit marker for an unavailable optional selector. Do not replace required message identity controls with broad selectors just to make a run continue.
 
 Codegen records web interactions, not the meaning of chatbot replies. For a new language, changing selectors may not be sufficient: unrecognized errors, quota notices or refusals can require updates to the built-in response classifier. Include the exact relevant message and its language in a report (redact private information). See [Language setup](GettingStarted.md#language-setup).
 

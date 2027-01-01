@@ -74,7 +74,7 @@ Select rows to use **Requeue selected**, **Mark completed** or **Mark rejected**
 
 ## Errors and limits
 
-By default, **Start queue** skips previously failed jobs in both modes. Use **Requeue selected** or enable **Retry failed jobs on queue start** under Settings > Queue to include them. Interrupted sequences requiring review still need explicit requeue. **Maximum rejects per conversation** (default 1; 0 disables the limit) starts the next image in a fresh conversation after the configured count of final rejected jobs without resending the rejected image. Sequential mode already starts a fresh conversation per original.
+By default, **Start queue** skips previously failed jobs in both modes. Use **Requeue selected** or enable **Retry failed jobs on queue start** under Queue in the active provider's settings tab to include them. Interrupted sequences requiring review still need explicit requeue. **Maximum rejects per conversation** (default 1; 0 disables the limit) starts the next image in a fresh conversation after the configured count of final rejected jobs without resending the rejected image. Sequential mode already starts a fresh conversation per original.
 
 Recognized temporary response errors and response timeouts may consume the configured retry budget. Other failures, including ambiguous message identity or a failed download, can stop the queue. A configured rejection follow-up is a distinct optional operation; it is not governed by the temporary-error retry limit. Provider content decisions and usage limits remain in force.
 

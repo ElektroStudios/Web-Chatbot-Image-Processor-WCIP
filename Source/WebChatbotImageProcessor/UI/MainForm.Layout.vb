@@ -114,12 +114,29 @@ Partial Public Class MainForm
         End Try
     End Sub
 
-    ''' <summary>Applies the minimum calculated window width and a DPI-scaled 800-pixel startup height, constrained by the current screen and minimum height.</summary>
+    ''' <summary>Applies the minimum calculated window width, DPI-scaled startup height and default balanced preview layout.</summary>
     Friend Sub ApplyInitialWindowSize()
         Me.UpdateToolbarMinimumWidth()
         Dim workingHeight As Integer = Screen.FromControl(Me).WorkingArea.Height
         Dim startupHeight As Integer = Math.Max(Me.MinimumSize.Height, Math.Min(DarkTheme.Scale(Me, 800), workingHeight))
         Me.Size = New Size(Me.MinimumSize.Width, startupHeight)
+        Me.ApplyInitialPreviewLayout()
+    End Sub
+
+    ''' <summary>Restores both preview splitters to an equal initial division after the final startup window size is known.</summary>
+    Private Sub ApplyInitialPreviewLayout()
+        For Each layout As DarkTable In New DarkTable() {Me._queueLayout, Me._historyBody}
+            layout.SuspendLayout()
+            Try
+                layout.ColumnStyles(0).Width = 50.0F
+                layout.ColumnStyles(2).Width = 50.0F
+            Finally
+                layout.ResumeLayout(True)
+            End Try
+        Next
+
+        ' Preserve the prompt editor's existing minimum width on narrow displays.
+        Me.ConstrainProcessingSplitter()
     End Sub
 
     ''' <summary>Matches the progress bar's horizontal bounds to the active prompt text editor.</summary>

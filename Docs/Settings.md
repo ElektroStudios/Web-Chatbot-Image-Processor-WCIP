@@ -2,7 +2,7 @@
 
 [Back to README](../README.md) · [User Guide](UserGuide.md) · [Playwright Codegen Guide](Codegen.md)
 
-Settings are saved separately for each provider. The values below are the defaults in the current source, not a guarantee of how long a particular service will take to respond. Existing saved settings may differ. Use **Save settings** to persist edits and **Restore defaults** to restore editable property-grid defaults for the selected provider.
+The settings tab displays the active provider name (for example, **ChatGPT settings** or **Gemini settings**). Settings are saved separately for each provider. The values below are the defaults in the current source, not a guarantee of how long a particular service will take to respond. Existing saved settings may differ. Use **Save settings** to persist edits and **Restore defaults** to restore editable property-grid defaults for the selected provider.
 
 ## Processing options
 

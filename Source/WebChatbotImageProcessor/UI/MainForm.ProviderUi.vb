@@ -31,6 +31,18 @@ Partial Public Class MainForm
     ''' <summary>The provider menu owned by the form's component container.</summary>
     Private _providerMenu As DarkContextMenu
 
+    ''' <summary>Synchronizes the mode button, settings tab caption and logo with the selected provider.</summary>
+    ''' <param name="definition">The selected provider's definition.</param>
+    '''
+    ''' <exception cref="ArgumentNullException">The provider definition is Nothing.</exception>
+    Friend Sub SetProviderPresentation(definition As ProviderDefinition)
+        ArgumentNullException.ThrowIfNull(definition)
+        Me._providerButton.Text = $"&Mode: {definition.DisplayName}"
+        Me.settingsTab.Text = $"{definition.DisplayName} settings"
+        Me.tabs.Invalidate()
+        Me.SetProviderLogo(definition.Id)
+    End Sub
+
     ' The PNG files are already small, transparent, high-DPI-ready resources.
     ' Own only the currently displayed bitmap; the resource stream can close immediately.
     ''' <summary>Loads the selected provider's embedded logo into an owned premultiplied-alpha bitmap, replacing and disposing the previous image.</summary>

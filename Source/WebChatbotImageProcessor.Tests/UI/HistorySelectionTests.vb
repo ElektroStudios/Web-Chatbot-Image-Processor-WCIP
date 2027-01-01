@@ -115,7 +115,7 @@ Public NotInheritable Class HistorySelectionTests
                End Sub)
     End Sub
 
-    ''' <summary>Checks that startup sizing uses the measured minimum width and an 800-logical-pixel height on the available screen.</summary>
+    ''' <summary>Checks startup sizing and balanced preview splitters, preserving prompt editor width constraints on narrow displays.</summary>
     <Fact>
     Public Sub InitialWindowSizeUsesCalculatedMinimumWidth()
         RunSta(Sub()
@@ -125,8 +125,17 @@ Public NotInheritable Class HistorySelectionTests
                        For Each definition As ProviderDefinition In ProviderCatalog.All
                            form._providerButton.Text = $"&Mode: {definition.DisplayName}"
                            form.Size = New Size(form.MinimumSize.Width + DarkTheme.Scale(form, 100), form.Height)
+                           ' Simulate percentages changed by layout before the final startup size is applied.
+                           form._queueLayout.ColumnStyles(0).Width = 35.0F
+                           form._queueLayout.ColumnStyles(2).Width = 65.0F
+                           form._historyBody.ColumnStyles(0).Width = 32.0F
+                           form._historyBody.ColumnStyles(2).Width = 68.0F
                            form.ApplyInitialWindowSize()
                            Xunit.Assert.Equal(form.MinimumSize.Width, form.Width)
+                           Xunit.Assert.Equal(50.0F, form._historyBody.ColumnStyles(0).Width)
+                           Xunit.Assert.Equal(50.0F, form._historyBody.ColumnStyles(2).Width)
+                           Xunit.Assert.InRange(form._queueLayout.ColumnStyles(0).Width, 0.0F, 50.0F)
+                           Xunit.Assert.True(Math.Abs(form._queueLayout.ColumnStyles(0).Width + form._queueLayout.ColumnStyles(2).Width - 100.0F) < 0.001F)
 
                            Dim desiredHeight As Integer = DarkTheme.Scale(form, 800)
                            Dim workHeight As Integer = Screen.FromControl(form).WorkingArea.Height
@@ -585,12 +594,27 @@ Public NotInheritable Class HistorySelectionTests
                        Xunit.Assert.Equal("Move on success", form._moveOriginals.Text)
                        Xunit.Assert.Equal("&Sign in", form._signIn.Text)
                        Xunit.Assert.Equal("&Mode: ChatGPT", form._providerButton.Text)
+                       Xunit.Assert.Equal("ChatGPT settings", form.settingsTab.Text)
                        Xunit.Assert.Equal(ButtonGlyph.Expand, form._providerButton.Glyph)
                        Xunit.Assert.Equal(TextImageRelation.TextBeforeImage, form._providerButton.TextImageRelation)
                        Xunit.Assert.Equal(AccessibleRole.ButtonDropDown, form._providerButton.AccessibleRole)
                        Xunit.Assert.Equal(DockStyle.None, form._openOutput.Dock)
                        Xunit.Assert.Equal(AnchorStyles.Left, form._openOutput.Anchor)
                        Xunit.Assert.True(form._moveOriginals.GetPreferredSize(Size.Empty).Width < form._includeSubdirectories.GetPreferredSize(Size.Empty).Width)
+                   End Using
+               End Sub)
+    End Sub
+
+    ''' <summary>Checks that the mode button and settings tab always use the selected provider's display name.</summary>
+    <Fact>
+    Public Sub SettingsTabCaptionFollowsProvider()
+        RunSta(Sub()
+                   Using form As New MainForm()
+                       For Each definition As ProviderDefinition In ProviderCatalog.All
+                           form.SetProviderPresentation(definition)
+                           Xunit.Assert.Equal($"&Mode: {definition.DisplayName}", form._providerButton.Text)
+                           Xunit.Assert.Equal($"{definition.DisplayName} settings", form.settingsTab.Text)
+                       Next
                    End Using
                End Sub)
     End Sub

@@ -112,7 +112,7 @@ Partial Public Class MainForm
         Me.ConfigureHistoryPreview()
         Me.ConfigurePromptSequenceEditor()
         Me.ConfigureHistoryResultSelector()
-        Me.SetProviderLogo(Me._provider)
+        Me.SetProviderPresentation(ProviderCatalog.ForProvider(Me._provider))
         Me.ConfigureTabFocusMemory()
         AddHandler Me._grid.SelectionChanged, AddressOf Me.HistorySelectionChanged
         AddHandler Me._grid.NavigationCommand, AddressOf Me.HistoryNavigationKey
@@ -188,8 +188,7 @@ Partial Public Class MainForm
         Me._previewTimer.Interval = Math.Clamp(Me._settings.PreviewDebounceMilliseconds, 1, 600000)
         Me._historyPreviewTimer.Interval = Me._previewTimer.Interval
         Dim definition As ProviderDefinition = Me._settings.Definition
-        Me._providerButton.Text = $"&Mode: {definition.DisplayName}"
-        Me.SetProviderLogo(Me._provider)
+        Me.SetProviderPresentation(definition)
         Me.note.Text = If(definition.SupportsQueue,
             definition.DisplayName & " settings. Use Codegen to record selectors. (Not configured) means a selector has not been set.",
             definition.CalibrationMessage)

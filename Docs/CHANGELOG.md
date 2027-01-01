@@ -17,6 +17,8 @@
 - Shortened setup and sign-in controls, and simplified the chatbot mode selector with a trailing dropdown chevron to reduce unnecessary horizontal space.
 - Reduced the default window size to the calculated minimum width and an 800-pixel height at 100% display scaling.
 - Migrated to .NET 10 and updated NuGet package dependencies.
+- Balanced the initial Processing and History preview splitters at 50/50 to provide more room for the history image controls.
+- Renamed the Settings tab to display the active chatbot provider (for example, ChatGPT settings).
 
 ## v1.0.5
 
