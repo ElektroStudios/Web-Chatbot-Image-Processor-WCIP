@@ -64,7 +64,7 @@ Partial Public Class MainForm
     ''' <returns>The configured themed selection button.</returns>
     Private Function CreateSequencePicker(controlName As String, accessibleName As String) As DarkSelectionButton
         Return New DarkSelectionButton With {.Name = controlName, .AccessibleName = accessibleName, .Dock = DockStyle.Fill,
-            .Size = New Size(DarkTheme.Scale(Me, 180), DarkTheme.Scale(Me, 30))}
+            .Size = New Size(DarkTheme.Scale(Me, 180), DarkTheme.CompactControlHeight(Me))}
     End Function
 
     ''' <summary>Creates one compact sequence action button.</summary>
@@ -74,7 +74,7 @@ Partial Public Class MainForm
     ''' <returns>The configured button.</returns>
     Private Shared Function CreateSequenceButton(caption As String, controlName As String, glyph As ButtonGlyph) As DarkButton
         Return New DarkButton With {.Name = controlName, .Text = caption, .Glyph = glyph, .AutoSize = True,
-            .Margin = New Padding(2), .Padding = New Padding(4, 2, 4, 2), .Anchor = AnchorStyles.Left}
+            .Margin = New Padding(2), .Padding = New Padding(4, 0, 4, 0), .Anchor = AnchorStyles.Left}
     End Function
 
     ''' <summary>Adds a shared step selector above the existing prompt and follow-up tabs.</summary>

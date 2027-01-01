@@ -9,9 +9,11 @@
 
 #### 🛠️ Fixes:
 - Classify explicit image policy warnings concerning fraudulent or deceptive activities as Rejected instead of Failed, including warnings that suggest the decision may have been an error.
+- Fixed the mismatched background in disabled framed text fields, including the archive destination field.
 
 #### 🌟 Improvements:
 - Moved Chrome executable to the first setup row and reduced setup panel height with aligned path buttons and tighter vertical spacing.
+- Standardized action buttons and prompt/history selectors to the compact Browse button height, with font and DPI scaling.
 
 ## v1.0.5
 

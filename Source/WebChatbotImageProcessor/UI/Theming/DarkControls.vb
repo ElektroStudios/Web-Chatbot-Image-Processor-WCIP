@@ -180,7 +180,7 @@ Namespace Theming
             End Set
         End Property
 
-        ''' <summary>Reserves room for the icon in automatically sized buttons.</summary>
+        ''' <summary>Calculates the common compact button height and reserves room for the complete caption and optional icon.</summary>
         ''' <param name="proposedSize">The available layout size suggested by the parent control.</param>
         ''' <returns>The preferred control dimensions in pixels.</returns>
         Public Overrides Function GetPreferredSize(proposedSize As Size) As Size
@@ -192,8 +192,8 @@ Namespace Theming
                 Dim horizontalSpace As Integer = Math.Max(Me.Padding.Horizontal, DarkTheme.Scale(Me, 10))
                 Dim captionWidth As Integer = If(String.IsNullOrEmpty(Me.Text), 0, measured.Width + DarkTheme.Scale(Me, 2))
                 preferred.Width = Math.Max(preferred.Width, iconSize + gap + captionWidth + horizontalSpace)
-                preferred.Height = Math.Max(preferred.Height, Math.Max(iconSize, measured.Height) + Me.Padding.Vertical + DarkTheme.Scale(Me, 2))
             End If
+            preferred.Height = DarkTheme.CompactControlHeight(Me)
             Return preferred
         End Function
 
@@ -219,7 +219,7 @@ Namespace Theming
             Me.ForeColor = DarkTheme.TextColor
             Me.AutoSize = True
             Me.AutoSizeMode = AutoSizeMode.GrowAndShrink
-            Me.Padding = New Padding(12, 6, 12, 6)
+            Me.Padding = New Padding(12, 0, 12, 0)
             Me.Margin = New Padding(3, 3, 4, 3)
             Me.DoubleBuffered = True
             Me.SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or ControlStyles.ResizeRedraw, True)
@@ -478,7 +478,7 @@ Namespace Theming
         ''' <returns>The preferred control dimensions in pixels.</returns>
         Public Overrides Function GetPreferredSize(proposedSize As Size) As Size
             Dim measured As Size = TextRenderer.MeasureText(Me.Text, Me.Font, New Size(4096, 4096), TextFormatFlags.SingleLine Or TextFormatFlags.NoPrefix)
-            Return New Size(measured.Width + DarkTheme.Scale(Me, 28), Math.Max(measured.Height + DarkTheme.Scale(Me, 6), DarkTheme.Scale(Me, 26)))
+            Return New Size(measured.Width + DarkTheme.Scale(Me, 28), DarkTheme.CompactControlHeight(Me))
         End Function
         ''' <summary>Suppresses separate background painting because the checkbox paints its complete surface.</summary>
         ''' <param name="e">The painting event data, including the graphics surface and clip rectangle.</param>
@@ -598,7 +598,13 @@ Namespace Theming
             Me.ForeColor = If(Me.Enabled, DarkTheme.TextColor, DarkTheme.DisabledText)
             Me.RefreshFocusBorder()
         End Sub
-        ''' <summary>Repaints the editor's focus-sensitive border without replacing native text painting.</summary>
+        ''' <summary>Synchronizes a newly assigned dedicated editor frame, including initially disabled text boxes.</summary>
+        ''' <param name="e">The event data.</param>
+        Protected Overrides Sub OnParentChanged(e As EventArgs)
+            MyBase.OnParentChanged(e)
+            If Me.BorderStyle = BorderStyle.None Then Me.RefreshFocusBorder()
+        End Sub
+        ''' <summary>Refreshes the editor's focus-sensitive border and dedicated table background without replacing native text painting.</summary>
         Private Sub RefreshFocusBorder()
             If Me.BorderStyle = BorderStyle.FixedSingle Then
                 DarkNative.PaintBorder(Me)
@@ -617,6 +623,7 @@ Namespace Theming
                     End If
                 End If
                 If frame IsNot Nothing AndAlso Not frame.IsDisposed AndAlso Not frame.Disposing Then
+                    If TypeOf frame Is DarkTable Then frame.BackColor = Me.BackColor
                     frame.Invalidate()
                 End If
             End If

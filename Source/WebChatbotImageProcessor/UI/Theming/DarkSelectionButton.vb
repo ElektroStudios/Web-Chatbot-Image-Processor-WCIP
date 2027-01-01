@@ -34,8 +34,23 @@ Namespace Theming
             Me.Glyph = ButtonGlyph.Expand
             Me.AccessibleRole = AccessibleRole.ButtonDropDown
             Me.TabStop = True
-            Me.Padding = New Padding(4, 2, 4, 2)
+            Me.Padding = New Padding(4, 0, 4, 0)
             Me.Margin = New Padding(2)
+            Me.Height = DarkTheme.CompactControlHeight(Me)
+        End Sub
+
+        ''' <summary>Updates the fixed-width selector height when its font changes.</summary>
+        ''' <param name="e">The event data.</param>
+        Protected Overrides Sub OnFontChanged(e As EventArgs)
+            MyBase.OnFontChanged(e)
+            Me.Height = DarkTheme.CompactControlHeight(Me)
+        End Sub
+
+        ''' <summary>Updates the fixed-width selector height after a display DPI change.</summary>
+        ''' <param name="e">The event data.</param>
+        Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
+            MyBase.OnDpiChangedAfterParent(e)
+            Me.Height = DarkTheme.CompactControlHeight(Me)
         End Sub
 
         ''' <summary>Gets the selected zero-based index, or -1 for no selection.</summary>

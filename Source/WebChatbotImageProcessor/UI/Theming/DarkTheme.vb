@@ -49,6 +49,17 @@ Namespace Theming
             Return CInt(Math.Round(CDbl(logicalPixels) * control.DeviceDpi / 96.0))
         End Function
 
+        ''' <summary>Calculates the common compact height of action buttons and path-row checkboxes.</summary>
+        ''' <param name="control">The control whose font and display DPI are used.</param>
+        ''' <returns>The height in pixels, including space for a single-line caption and glyph.</returns>
+        '''
+        ''' <exception cref="ArgumentNullException">The control is Nothing.</exception>
+        Friend Function CompactControlHeight(control As Control) As Integer
+            ArgumentNullException.ThrowIfNull(control)
+            Dim measured As Size = TextRenderer.MeasureText("Mg", control.Font, New Size(4096, 4096), TextFormatFlags.SingleLine Or TextFormatFlags.NoPrefix)
+            Return Math.Max(Scale(control, 26), measured.Height + Scale(control, 6))
+        End Function
+
         ''' <summary>Interpolates RGB colors using a finite factor clamped to the interval zero to one.</summary>
         ''' <param name="a">The starting color.</param>
         ''' <param name="b">The ending color.</param>

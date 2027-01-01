@@ -417,6 +417,58 @@ Public NotInheritable Class HistorySelectionTests
                End Sub)
     End Sub
 
+    ''' <summary>Checks that action buttons, bounded selectors and path-row checkboxes share a height at different font sizes.</summary>
+    <Fact>
+    Public Sub CompactActionControlsShareHeight()
+        RunSta(Sub()
+                   Using normalFont As New Font("Segoe UI", 10.0F),
+                         largerFont As New Font("Segoe UI", 16.0F),
+                         browse As New DarkButton With {.Text = "Browse...", .Glyph = ButtonGlyph.Folder, .Padding = New Padding(8, 0, 8, 0)},
+                         action As New DarkButton With {.Text = "Start queue", .Padding = New Padding(12, 6, 12, 6)},
+                         selector As New DarkSelectionButton With {.Width = 180},
+                         checkBox As New DarkCheckBox With {.Text = "Move originals"}
+                       For Each font As Font In New Font() {normalFont, largerFont}
+                           browse.Font = font
+                           action.Font = font
+                           selector.Font = font
+                           checkBox.Font = font
+                           Dim height As Integer = browse.GetPreferredSize(Size.Empty).Height
+                           Xunit.Assert.Equal(DarkTheme.CompactControlHeight(browse), height)
+                           Xunit.Assert.Equal(height, action.GetPreferredSize(Size.Empty).Height)
+                           Xunit.Assert.Equal(height, checkBox.GetPreferredSize(Size.Empty).Height)
+                           Xunit.Assert.Equal(height, selector.Height)
+                           Xunit.Assert.Equal(180, selector.Width)
+                       Next
+                       Xunit.Assert.True(browse.GetPreferredSize(Size.Empty).Height >= DarkTheme.Scale(browse, 26))
+                   End Using
+               End Sub)
+    End Sub
+
+    ''' <summary>Checks that the entire dedicated path frame follows the editor background before handle creation and after enabled-state changes.</summary>
+    <Fact>
+    Public Sub DisabledPathEditorFrameMatchesEditorBackground()
+        RunSta(Sub()
+                   Using outer As New DarkTable With {.ShowBorder = True},
+                         frame As New DarkTable With {.ShowBorder = True, .BackColor = DarkTheme.Field, .Padding = New Padding(3, 2, 3, 2)},
+                         editor As New DarkTextBox With {.BorderStyle = BorderStyle.None, .Enabled = False}
+                       outer.Controls.Add(frame)
+                       frame.Controls.Add(editor)
+                       Xunit.Assert.Equal(DarkTheme.Surface, editor.BackColor)
+                       Xunit.Assert.Equal(editor.BackColor, frame.BackColor)
+                       Xunit.Assert.Equal(DarkTheme.Window, outer.BackColor)
+
+                       editor.Enabled = True
+                       Xunit.Assert.Equal(DarkTheme.Field, editor.BackColor)
+                       Xunit.Assert.Equal(editor.BackColor, frame.BackColor)
+
+                       editor.Enabled = False
+                       Xunit.Assert.Equal(DarkTheme.Surface, editor.BackColor)
+                       Xunit.Assert.Equal(editor.BackColor, frame.BackColor)
+                       Xunit.Assert.Equal(DarkTheme.Window, outer.BackColor)
+                   End Using
+               End Sub)
+    End Sub
+
     ''' <summary>Checks bounded wheel and keyboard navigation on the shared dark selector.</summary>
     <Fact>
     Public Sub DarkSelectorNavigationStopsAtBothEnds()

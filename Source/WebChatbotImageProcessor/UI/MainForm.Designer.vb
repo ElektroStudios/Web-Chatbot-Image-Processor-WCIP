@@ -304,7 +304,7 @@ Partial Public Class MainForm
         Me._providerButton.Name = "_providerButton"
         Me._providerButton.Text = "Chatbot: ChatGPT — Change &mode"
         Me._providerButton.Glyph = ButtonGlyph.SwitchChatbot
-        Me._providerButton.Padding = New Padding(8, 4, 8, 4)
+        Me._providerButton.Padding = New Padding(8, 0, 8, 0)
         Me._providerButton.Margin = New Padding(3)
         Me._source = New DarkTextBox()
         Me._source.MaxLength = 0
@@ -449,13 +449,13 @@ Partial Public Class MainForm
         Me._toggleSetup = New DarkButton()
         Me._toggleSetup.Text = "Hide setu&p"
         Me._toggleSetup.Glyph = ButtonGlyph.Collapse
-        Me._toggleSetup.Padding = New Padding(8, 4, 8, 4)
+        Me._toggleSetup.Padding = New Padding(8, 0, 8, 0)
         Me._toggleSetup.Margin = New Padding(3)
         Me._toggleSetup.Name = "_toggleSetup"
         Me._toggleLog = New DarkButton()
         Me._toggleLog.Text = "Hide &log"
         Me._toggleLog.Glyph = ButtonGlyph.HideLog
-        Me._toggleLog.Padding = New Padding(8, 4, 8, 4)
+        Me._toggleLog.Padding = New Padding(8, 0, 8, 0)
         Me._toggleLog.Margin = New Padding(3)
         Me._toggleLog.Name = "_toggleLog"
         Me._preview = New DarkPictureBox()
@@ -537,100 +537,100 @@ Partial Public Class MainForm
         Me._start.Text = "S&tart queue"
         Me._start.Glyph = ButtonGlyph.Play
         Me._start.AccentColor = DarkTheme.Green
-        Me._start.Padding = New Padding(8, 4, 8, 4)
+        Me._start.Padding = New Padding(8, 0, 8, 0)
         Me._start.Margin = New Padding(3)
         Me._start.Name = "_start"
         Me._stop = New DarkButton()
         Me._stop.Text = "St&op"
         Me._stop.Glyph = ButtonGlyph.StopSquare
         Me._stop.AccentColor = Color.IndianRed
-        Me._stop.Padding = New Padding(8, 4, 8, 4)
+        Me._stop.Padding = New Padding(8, 0, 8, 0)
         Me._stop.Margin = New Padding(3)
         Me._stop.Enabled = False
         Me._stop.Name = "_stop"
         Me._chrome = New DarkButton()
         Me._chrome.Text = "Open &Chrome"
         Me._chrome.Glyph = ButtonGlyph.Browser
-        Me._chrome.Padding = New Padding(8, 4, 8, 4)
+        Me._chrome.Padding = New Padding(8, 0, 8, 0)
         Me._chrome.Margin = New Padding(3)
         Me._chrome.Name = "_chrome"
         Me._signIn = New DarkButton()
         Me._signIn.Text = "&Sign in (normal Chrome)"
         Me._signIn.Glyph = ButtonGlyph.SignIn
         Me._signIn.AccentColor = DarkTheme.Blue
-        Me._signIn.Padding = New Padding(8, 4, 8, 4)
+        Me._signIn.Padding = New Padding(8, 0, 8, 0)
         Me._signIn.Margin = New Padding(3)
         Me._signIn.Name = "_signIn"
         Me._codegen = New DarkButton()
         Me._codegen.Text = "Code&gen…"
         Me._codegen.Glyph = ButtonGlyph.Code
-        Me._codegen.Padding = New Padding(8, 4, 8, 4)
+        Me._codegen.Padding = New Padding(8, 0, 8, 0)
         Me._codegen.Margin = New Padding(3)
         Me._codegen.Name = "_codegen"
         Me._closeChrome = New DarkButton()
         Me._closeChrome.Text = "Close C&hrome"
         Me._closeChrome.Glyph = ButtonGlyph.Close
         Me._closeChrome.AccentColor = Color.IndianRed
-        Me._closeChrome.Padding = New Padding(8, 4, 8, 4)
+        Me._closeChrome.Padding = New Padding(8, 0, 8, 0)
         Me._closeChrome.Margin = New Padding(3)
         Me._closeChrome.Enabled = False
         Me._closeChrome.Name = "_closeChrome"
         Me._scan = New DarkButton()
         Me._scan.Text = "Sc&an folder"
         Me._scan.Glyph = ButtonGlyph.Search
-        Me._scan.Padding = New Padding(8, 4, 8, 4)
+        Me._scan.Padding = New Padding(8, 0, 8, 0)
         Me._scan.Margin = New Padding(3)
         Me._scan.Name = "_scan"
         Me._requeue = New DarkButton()
         Me._requeue.Text = "Re&queue selected"
         Me._requeue.Glyph = ButtonGlyph.Reset
         Me._requeue.AccentColor = DarkTheme.Blue
-        Me._requeue.Padding = New Padding(8, 4, 8, 4)
+        Me._requeue.Padding = New Padding(8, 0, 8, 0)
         Me._requeue.Margin = New Padding(3)
         Me._requeue.Name = "_requeue"
         Me._markDone = New DarkButton()
         Me._markDone.Text = "Mar&k completed"
         Me._markDone.Glyph = ButtonGlyph.Accept
         Me._markDone.AccentColor = DarkTheme.Green
-        Me._markDone.Padding = New Padding(8, 4, 8, 4)
+        Me._markDone.Padding = New Padding(8, 0, 8, 0)
         Me._markDone.Margin = New Padding(3)
         Me._markDone.Name = "_markDone"
         Me._markRejected = New DarkButton()
         Me._markRejected.Text = "Mark re&jected"
         Me._markRejected.Glyph = ButtonGlyph.Reject
         Me._markRejected.AccentColor = Color.IndianRed
-        Me._markRejected.Padding = New Padding(8, 4, 8, 4)
+        Me._markRejected.Padding = New Padding(8, 0, 8, 0)
         Me._markRejected.Margin = New Padding(3)
         Me._markRejected.Name = "_markRejected"
         Me._resetHistory = New DarkButton()
         Me._resetHistory.Text = "Reset data&base…"
         Me._resetHistory.Glyph = ButtonGlyph.Database
         Me._resetHistory.AccentColor = DarkTheme.Amber
-        Me._resetHistory.Padding = New Padding(8, 4, 8, 4)
+        Me._resetHistory.Padding = New Padding(8, 0, 8, 0)
         Me._resetHistory.Margin = New Padding(3)
         Me._resetHistory.Name = "_resetHistory"
         Me._openChat = New DarkButton()
         Me._openChat.Text = "Open co&nversation in browser"
         Me._openChat.Glyph = ButtonGlyph.Conversation
-        Me._openChat.Padding = New Padding(8, 4, 8, 4)
+        Me._openChat.Padding = New Padding(8, 0, 8, 0)
         Me._openChat.Margin = New Padding(3)
         Me._openChat.Name = "_openChat"
         Me._resetSettings = New DarkButton()
         Me._resetSettings.Name = "_resetSettings"
         Me._resetSettings.Text = "Restore defa&ults"
         Me._resetSettings.Glyph = ButtonGlyph.Reset
-        Me._resetSettings.Padding = New Padding(8, 4, 8, 4)
+        Me._resetSettings.Padding = New Padding(8, 0, 8, 0)
         Me._resetSettings.Margin = New Padding(3)
         Me._saveSettings = New DarkButton()
         Me._saveSettings.Text = "Sa&ve settings"
         Me._saveSettings.Glyph = ButtonGlyph.Save
-        Me._saveSettings.Padding = New Padding(8, 4, 8, 4)
+        Me._saveSettings.Padding = New Padding(8, 0, 8, 0)
         Me._saveSettings.Margin = New Padding(3)
         Me._saveSettings.Name = "_saveSettings"
         Me._openData = New DarkButton()
         Me._openData.Text = "Data &folder"
         Me._openData.Glyph = ButtonGlyph.Database
-        Me._openData.Padding = New Padding(8, 4, 8, 4)
+        Me._openData.Padding = New Padding(8, 0, 8, 0)
         Me._openData.Margin = New Padding(3)
         Me._openData.Name = "_openData"
         Me._sourceBrowse = New DarkButton()
@@ -790,7 +790,7 @@ Partial Public Class MainForm
         Me._clearLog.Text = "Clear log"
         Me._clearLog.Glyph = ButtonGlyph.ClearLog
         Me._clearLog.Anchor = AnchorStyles.Right
-        Me._clearLog.Padding = New Padding(8, 2, 8, 2)
+        Me._clearLog.Padding = New Padding(8, 0, 8, 0)
         Me._clearLog.Margin = New Padding(3, 1, 3, 1)
         Me.historyLayout = New DarkTable()
         Me.historyLayout.Dock = DockStyle.Fill
@@ -1159,9 +1159,9 @@ Partial Public Class MainForm
         Me._historyBody.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Me._historyPreview = New HistoryComparisonPreview With {.Name = "_historyPreview", .Dock = DockStyle.Fill, .Margin = New Padding(3), .AccessibleName = "Selected history image comparison"}
         Me.historyPreviewActions = New DarkFlow With {.Dock = DockStyle.Fill, .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .WrapContents = True, .Margin = Padding.Empty, .TabStop = False}
-        Me._historyShowOriginal = New DarkButton With {.Name = "_historyShowOriginal", .Text = "Original", .Glyph = ButtonGlyph.OriginalImage, .Padding = New Padding(6, 4, 6, 4), .Margin = New Padding(3), .Enabled = False, .TabIndex = 0}
-        Me._historyShowGenerated = New DarkButton With {.Name = "_historyShowGenerated", .Text = "AI-generated", .Glyph = ButtonGlyph.Generated, .Padding = New Padding(6, 4, 6, 4), .Margin = New Padding(3), .Enabled = False, .TabIndex = 1}
-        Me._historyShowComparison = New DarkButton With {.Name = "_historyShowComparison", .Text = "Compare", .Glyph = ButtonGlyph.CompareImages, .Padding = New Padding(6, 4, 6, 4), .Margin = New Padding(3), .Enabled = False, .TabIndex = 2}
+        Me._historyShowOriginal = New DarkButton With {.Name = "_historyShowOriginal", .Text = "Original", .Glyph = ButtonGlyph.OriginalImage, .Padding = New Padding(6, 0, 6, 0), .Margin = New Padding(3), .Enabled = False, .TabIndex = 0}
+        Me._historyShowGenerated = New DarkButton With {.Name = "_historyShowGenerated", .Text = "AI-generated", .Glyph = ButtonGlyph.Generated, .Padding = New Padding(6, 0, 6, 0), .Margin = New Padding(3), .Enabled = False, .TabIndex = 1}
+        Me._historyShowComparison = New DarkButton With {.Name = "_historyShowComparison", .Text = "Compare", .Glyph = ButtonGlyph.CompareImages, .Padding = New Padding(6, 0, 6, 0), .Margin = New Padding(3), .Enabled = False, .TabIndex = 2}
         Me.historyPreviewActions.Controls.AddRange(New Control() {Me._historyShowOriginal, Me._historyShowGenerated, Me._historyShowComparison})
         Me._historySplitter = New DarkLiveSplitter With {.Name = "_historySplitter", .Dock = DockStyle.Fill, .GripOrientation = Orientation.Vertical, .AccessibleName = "Resize history image preview"}
         Me._historyBody.Controls.Add(Me._historyPreview, 0, 0)
