@@ -23,7 +23,7 @@ build_script:
   - cmd: dotnet build Source\WebChatbotImageProcessor.sln --configuration %configuration% --no-restore
 
 test_script:
-  - cmd: dotnet test Source\WebChatbotImageProcessor.Tests\WebChatbotImageProcessor.Tests.vbproj --configuration %configuration% --no-build --logger "console;verbosity=detailed" --logger trx --blame-hang --blame-hang-timeout 2m --blame-hang-dump-type none
+  - cmd: dotnet test --project Source\WebChatbotImageProcessor.Tests\WebChatbotImageProcessor.Tests.vbproj --configuration %configuration% --no-build --output Detailed --results-directory TestResults -- --report-trx --timeout 2m
 
 after_test:
   - cmd: dotnet publish Source\WebChatbotImageProcessor\WebChatbotImageProcessor.vbproj -c %configuration% -r win-x64 --self-contained false --no-restore -o "%APPVEYOR_BUILD_FOLDER%\artifacts\WCIP"
