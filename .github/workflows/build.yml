@@ -28,10 +28,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up .NET 8 SDK
+      - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@2016bd2012dba4e32de620c46fe006a3ac9f0602 # v5.0.1
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Determine whether SonarQube Cloud analysis is available
         id: sonar
@@ -81,7 +81,16 @@ jobs:
         run: dotnet build ${{ env.SOLUTION_PATH }} --configuration Release --no-restore --no-incremental
 
       - name: Run xUnit v3 regression tests
-        run: dotnet test Source/WebChatbotImageProcessor.Tests/WebChatbotImageProcessor.Tests.vbproj --configuration Release --no-build --logger "console;verbosity=detailed" --logger trx --blame-hang --blame-hang-timeout 2m --blame-hang-dump-type none
+        run: >-
+          dotnet test
+          --project Source/WebChatbotImageProcessor.Tests/WebChatbotImageProcessor.Tests.vbproj
+          --configuration Release
+          --no-build
+          --output Detailed
+          --results-directory TestResults
+          --
+          --report-trx
+          --timeout 2m
 
       - name: End SonarQube Cloud analysis
         if: steps.sonar.outputs.enabled == 'true'

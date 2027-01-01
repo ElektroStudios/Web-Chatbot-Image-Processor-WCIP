@@ -112,7 +112,7 @@ jobs:
               $reportPath = Join-Path $results "$name.trx"
 
               # Use the existing test project and its normal runner; no live application sessions.
-              & dotnet test $project -c Release --no-build --results-directory $results --logger "trx;LogFileName=$name.trx" --logger "console;verbosity=detailed" --blame-hang --blame-hang-timeout 2m --blame-hang-dump-type none
+              & dotnet test --project $project -c Release --no-build --output Detailed --results-directory $results -- --report-trx --report-trx-filename "$name.trx" --timeout 2m
               if ($LASTEXITCODE -ne 0) {
                   throw "Unit tests failed in ${name}: $LASTEXITCODE"
               }
