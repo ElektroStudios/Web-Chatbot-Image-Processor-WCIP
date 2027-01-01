@@ -207,7 +207,7 @@ Partial Friend Class ChatbotWebClient
         SyncLock Me._manualChromeLock
             If Me._manualChrome Is Nothing Then Return
             If Not Me._manualChrome.HasExited Then
-                Throw New InvalidOperationException("Close all Chrome windows opened using Sign in (normal Chrome) before opening the automated browser.")
+                Throw New InvalidOperationException("Close all Chrome windows opened using Sign in before opening the automated browser.")
             End If
             Me._manualChrome.Dispose()
             Me._manualChrome = Nothing
@@ -226,7 +226,7 @@ Partial Friend Class ChatbotWebClient
             If Uri.TryCreate(tab.Url, UriKind.Absolute, uri) AndAlso
                String.Equals(uri.Host, "accounts.google.com", StringComparison.OrdinalIgnoreCase) AndAlso
                uri.AbsolutePath.Contains("/signin/rejected", StringComparison.OrdinalIgnoreCase) Then
-                Throw New InvalidOperationException("Google rejected the sign-in. Close the automated Chrome window, select the correct chatbot, and use Sign in (normal Chrome) with your original sign-in method. If normal Chrome is also rejected, check Google or ChatGPT support. No authentication protection will be bypassed.")
+                Throw New InvalidOperationException("Google rejected the sign-in. Close the automated Chrome window, select the correct chatbot, and use Sign in with your original sign-in method. If normal Chrome is also rejected, check Google or ChatGPT support. No authentication protection will be bypassed.")
             End If
         Next
     End Sub

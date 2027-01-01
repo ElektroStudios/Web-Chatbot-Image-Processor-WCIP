@@ -10,16 +10,16 @@ The **Processing** tab shows **Session** statistics (unique source jobs admitted
 
 | Control | Purpose |
 | :--- | :--- |
-| Change mode | Select a chatbot and load its own settings and history. |
+| Mode | Select a chatbot and load its own settings and history. |
 | Source folder / Include subfolders | Select the input directory and whether to scan nested directories. |
 | Output folder / Open downloads | Select and open the destination for generated images. |
 | Prompt sequence | Select, add, remove, reorder and name the prompts applied to each source image. The Prompt and Rejection follow-up tabs edit the selected step. |
 | Automatically download generated AI images | Save a verified generated image to disk. |
 | Prevent system sleep | Keep Windows awake while the queue is active, including quota waits. |
-| Move source images after successful download | Archive eligible originals after their output has been saved successfully. |
+| Move on success | Archive eligible originals after their output has been saved successfully. |
 | Scan folder | Discover new or changed images and update History without submitting requests. |
 | Start queue / Stop | Process eligible history records in the selected source collection without scanning, or request cancellation. |
-| Sign in (normal Chrome) / Open Chrome / Close Chrome | Manage the provider's dedicated Chrome session. |
+| Sign in / Open Chrome / Close Chrome | Manage the provider's dedicated Chrome session. |
 | Codegen… | Open the Playwright Inspector for recording and inspecting controls. |
 
 You can drag a single folder onto a directory field or a single Chrome executable onto its path field. The scanner recognizes JPG/JPEG, PNG, WebP, BMP, GIF, AVIF, HEIC and HEIF; actual upload and preview support depend on the provider and image decoder.

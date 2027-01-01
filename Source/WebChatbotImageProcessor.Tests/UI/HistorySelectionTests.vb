@@ -125,7 +125,7 @@ Public NotInheritable Class HistorySelectionTests
                        Xunit.Assert.NotEqual(IntPtr.Zero, form.displayActions.Handle)
                        Xunit.Assert.False(form.displayActions.WrapContents)
                        For Each definition As ProviderDefinition In ProviderCatalog.All
-                           form._providerButton.Text = "Chatbot: " & definition.DisplayName & " — Change &mode"
+                           form._providerButton.Text = $"&Mode: {definition.DisplayName}"
                            For Each hidden As Boolean In New Boolean() {False, True}
                                form._toggleSetup.Text = If(hidden, "Show setu&p", "Hide setu&p")
                                form._toggleLog.Text = If(hidden, "Show &log", "Hide &log")
@@ -547,6 +547,51 @@ Public NotInheritable Class HistorySelectionTests
                        Xunit.Assert.Equal(1, form._logActions.Controls.IndexOf(form._clearLog))
                        form.SetBusy(True)
                        Xunit.Assert.True(form._logAutoScroll.Enabled)
+                   End Using
+               End Sub)
+    End Sub
+
+    ''' <summary>Checks the compact main form captions, accessible dropdown role and un-stretched download button.</summary>
+    <Fact>
+    Public Sub MainFormUsesCompactSetupAndModeCaptions()
+        RunSta(Sub()
+                   Using form As New MainForm()
+                       Xunit.Assert.Equal("Move on success", form._moveOriginals.Text)
+                       Xunit.Assert.Equal("&Sign in", form._signIn.Text)
+                       Xunit.Assert.Equal("&Mode: ChatGPT", form._providerButton.Text)
+                       Xunit.Assert.Equal(ButtonGlyph.Expand, form._providerButton.Glyph)
+                       Xunit.Assert.Equal(TextImageRelation.TextBeforeImage, form._providerButton.TextImageRelation)
+                       Xunit.Assert.Equal(AccessibleRole.ButtonDropDown, form._providerButton.AccessibleRole)
+                       Xunit.Assert.Equal(DockStyle.None, form._openOutput.Dock)
+                       Xunit.Assert.Equal(AnchorStyles.Left, form._openOutput.Anchor)
+                       Xunit.Assert.True(form._moveOriginals.GetPreferredSize(Size.Empty).Width < form._includeSubdirectories.GetPreferredSize(Size.Empty).Width)
+                   End Using
+               End Sub)
+    End Sub
+
+    ''' <summary>Checks that a trailing mode chevron stays inside the button and does not overlap its caption, including at a constrained width.</summary>
+    <Fact>
+    Public Sub ModeButtonKeepsChevronToTheRightOfItsCaption()
+        RunSta(Sub()
+                   Using font As New Font("Segoe UI", 10.0F),
+                         button As New DarkButton With {.AutoSize = False, .Font = font, .Glyph = ButtonGlyph.Expand,
+                             .Padding = New Padding(8, 0, 8, 0), .TextImageRelation = TextImageRelation.TextBeforeImage}
+                       For Each definition As ProviderDefinition In ProviderCatalog.All
+                           button.Text = $"&Mode: {definition.DisplayName}"
+                           button.Size = button.GetPreferredSize(Size.Empty)
+                           Dim glyphBounds As Rectangle
+                           Dim captionBounds As Rectangle = button.GetCaptionBounds(glyphBounds)
+                           Dim captionSize As Size = TextRenderer.MeasureText(button.Text, button.Font,
+                               New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.SingleLine)
+                           Xunit.Assert.True(captionBounds.Width >= captionSize.Width)
+                           Xunit.Assert.True(captionBounds.Right < glyphBounds.Left)
+                           Xunit.Assert.True(button.ClientRectangle.Contains(glyphBounds))
+
+                           button.Width = DarkTheme.Scale(button, 45)
+                           captionBounds = button.GetCaptionBounds(glyphBounds)
+                           Xunit.Assert.True(captionBounds.Right <= glyphBounds.Left)
+                           Xunit.Assert.True(button.ClientRectangle.Contains(glyphBounds))
+                       Next
                    End Using
                End Sub)
     End Sub

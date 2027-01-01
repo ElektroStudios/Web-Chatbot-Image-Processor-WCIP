@@ -142,7 +142,7 @@ Namespace Theming
                                             New Size(Integer.MaxValue, Integer.MaxValue), CaptionMeasureFlags)
         End Function
 
-        ''' <summary>Calculates the icon and caption rectangles in client pixels.</summary>
+        ''' <summary>Calculates the icon and caption rectangles in client pixels, respecting the text-before-image relation for trailing glyphs.</summary>
         ''' <param name="glyphBounds">Receives the rectangle for the optional vector icon.</param>
         ''' <returns>The caption rectangle in client coordinates, or Rectangle.Empty if the available area cannot fit the glyph.</returns>
         Friend Function GetCaptionBounds(ByRef glyphBounds As Rectangle) As Rectangle
@@ -158,14 +158,19 @@ Namespace Theming
             Dim captionWidth As Integer = If(String.IsNullOrEmpty(Me.Text), 0, Me.MeasureCaption().Width + DarkTheme.Scale(Me, 2))
             Dim groupWidth As Integer = Math.Min(availableWidth, iconSize + gap + captionWidth)
             Dim x As Integer = inset + (availableWidth - groupWidth) \ 2
-            glyphBounds = New Rectangle(x, (Me.ClientSize.Height - iconSize) \ 2, iconSize, iconSize)
+            Dim glyphTop As Integer = (Me.ClientSize.Height - iconSize) \ 2
+            If Me.TextImageRelation = TextImageRelation.TextBeforeImage Then
+                glyphBounds = New Rectangle(x + groupWidth - iconSize, glyphTop, iconSize, iconSize)
+                Return New Rectangle(x, 0, Math.Max(0, glyphBounds.Left - gap - x), Me.ClientSize.Height)
+            End If
+            glyphBounds = New Rectangle(x, glyphTop, iconSize, iconSize)
 
             Dim captionLeft As Integer = glyphBounds.Right + gap
             ' Give the renderer the entire remaining client area, not the measured width.
             Return New Rectangle(captionLeft, 0, Math.Max(0, Me.ClientSize.Width - inset - captionLeft), Me.ClientSize.Height)
         End Function
 
-        ''' <summary>Gets or sets the vector icon painted before the button caption.</summary>
+        ''' <summary>Gets or sets the vector icon painted next to the button caption.</summary>
         <DefaultValue(ButtonGlyph.None), DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
         Public Property Glyph As ButtonGlyph
             Get

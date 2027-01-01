@@ -143,13 +143,13 @@ https://github.com/user-attachments/assets/daf95650-8568-456d-99d9-c32e6d740705
 > **Web language compatibility:** WCIP's automation targets English and Spanish chatbot interfaces and response messages. English is recommended for the Chrome profile and the chatbot's own language settings. Other languages may require custom selectors and changes to the response-classification patterns. Windows itself can remain in your preferred language. See [Language setup](Docs/GettingStarted.md#language-setup) for details.
 
 1. Download an available Windows x64 release from the **[Releases page](https://github.com/ElektroStudios/Web-Chatbot-Image-Processor-WCIP/releases/latest)**, extract it and run `WebChatbotImageProcessor.exe`.
-2. In **Processing**, choose your chatbot using **Change mode**. Use **Sign in (normal Chrome)** to sign in and configure the browser and service language if needed. Close that Chrome session when finished.
+2. In **Processing**, choose your chatbot using the **Mode** selector. Use **Sign in** to sign in and configure the browser and service language if needed. Close that Chrome session when finished.
 3. Set the **Source folder**, **Output folder** and first prompt in **Prompt sequence**. Add more steps if needed. Enable **Automatically download generated AI images** to save results.
 4. Click **Start queue**. Start with a few images and monitor the **Activity Log**; WCIP scans the source folder automatically.
 5. Open **History** to review results and compare original and generated images.
 
 > [!TIP]
-> Leave **Move source images after successful download** disabled for your first batch. Enable it later if you want WCIP to archive successfully processed originals.
+> Leave **Move on success** disabled for your first batch. Enable it later if you want WCIP to archive successfully processed originals.
 
 See the [Getting Started guide](Docs/GettingStarted.md) for detailed setup instructions, the [User Guide](Docs/UserGuide.md) for everyday use, or [Prompt sequences](Docs/UserGuide.md#prompt-sequences) for chained image edits.
 

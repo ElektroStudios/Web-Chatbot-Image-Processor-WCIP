@@ -94,7 +94,7 @@ Partial Public Class MainForm
             If Me._closing OrElse Me.IsDisposed OrElse Me._switchingProvider OrElse Me.tabs.SelectedTab IsNot page Then Return
             ' Catch up only when new activity has requested scrolling while hidden.
             If page Is Me.queueTab AndAlso Me._logAutoScroll.Checked Then Me._log.RestorePendingActivityScroll()
-            ' A global button (including Change mode) may have acquired focus in
+            ' A global button (including the mode selector) may have acquired focus in
             ' the meantime. Never steal focus from outside the tab control.
             If Not Me.tabs.ContainsFocus Then Return
             If page Is Me.settingsTab Then Me.RestoreSettingsSelection()

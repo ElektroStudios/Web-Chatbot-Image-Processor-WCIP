@@ -302,8 +302,10 @@ Partial Public Class MainForm
         }
         Me._providerButton = New DarkButton()
         Me._providerButton.Name = "_providerButton"
-        Me._providerButton.Text = "Chatbot: ChatGPT — Change &mode"
-        Me._providerButton.Glyph = ButtonGlyph.SwitchChatbot
+        Me._providerButton.Text = "&Mode: ChatGPT"
+        Me._providerButton.Glyph = ButtonGlyph.Expand
+        Me._providerButton.TextImageRelation = TextImageRelation.TextBeforeImage
+        Me._providerButton.AccessibleRole = AccessibleRole.ButtonDropDown
         Me._providerButton.Padding = New Padding(8, 0, 8, 0)
         Me._providerButton.Margin = New Padding(3)
         Me._source = New DarkTextBox()
@@ -435,7 +437,8 @@ Partial Public Class MainForm
         Me._processedBrowse.Name = "_processedBrowse"
         Me._processedBrowse.Enabled = False
         Me._moveOriginals = New DarkCheckBox()
-        Me._moveOriginals.Text = "Move source images after successful download"
+        Me._moveOriginals.Text = "Move on success"
+        Me._moveOriginals.AccessibleDescription = "Move source images to the configured destination folder after a successful download."
         Me._moveOriginals.AutoSize = True
         Me._moveOriginals.Anchor = AnchorStyles.Left
         Me._moveOriginals.Margin = New Padding(3, 1, 3, 1)
@@ -555,7 +558,7 @@ Partial Public Class MainForm
         Me._chrome.Margin = New Padding(3)
         Me._chrome.Name = "_chrome"
         Me._signIn = New DarkButton()
-        Me._signIn.Text = "&Sign in (normal Chrome)"
+        Me._signIn.Text = "&Sign in"
         Me._signIn.Glyph = ButtonGlyph.SignIn
         Me._signIn.AccentColor = DarkTheme.Blue
         Me._signIn.Padding = New Padding(8, 0, 8, 0)
@@ -652,7 +655,7 @@ Partial Public Class MainForm
         Me._openOutput.Glyph = ButtonGlyph.Download
         Me._openOutput.Padding = New Padding(8, 0, 8, 0)
         Me._openOutput.Margin = New Padding(3, 1, 3, 1)
-        Me._openOutput.Dock = DockStyle.Fill
+        Me._openOutput.Anchor = AnchorStyles.Left
         Me._openOutput.Name = "_openOutput"
         Me._chromePath = New DarkTextBox()
         Me._chromePath.MaxLength = 0

@@ -45,7 +45,7 @@ Partial Friend Class ChatbotWebClient
         If Not Me._settings.IsProviderUrl(currentUrl) Then
             If Uri.TryCreate(currentUrl, UriKind.Absolute, uri) AndAlso
                String.Equals(uri.Host, "accounts.google.com", StringComparison.OrdinalIgnoreCase) Then
-                Return "Google sign-in page detected; use Sign in (normal Chrome)"
+                Return "Google sign-in page detected; use Sign in"
             End If
             Return "waiting for navigation to the Gemini page"
         End If
@@ -69,7 +69,7 @@ Partial Friend Class ChatbotWebClient
         ' Do not stop a page that may still be loading or permit guest access.
         Dim signInNotice As ILocator = Me._page.GetByText(New Regex("^(?:Inicia sesi[oó]n para guardar (?:la|tu) actividad|Sign in to save (?:your )?activity)$", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1)))
         If Await VisibleAsync(signInNotice).ConfigureAwait(False) Then
-            state &= "; Gemini displays a sign-in notice; check Sign in (normal Chrome)"
+            state &= "; Gemini displays a sign-in notice; check Sign in"
         End If
         Return state
     End Function

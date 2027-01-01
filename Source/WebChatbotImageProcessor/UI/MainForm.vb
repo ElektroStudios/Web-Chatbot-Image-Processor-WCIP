@@ -147,7 +147,7 @@ Partial Public Class MainForm
         Me._browserStateTimer.Start()
         Me.RefreshHistory()
         Me.Log("Ready. Persistent data: " & AppPaths.Root)
-        Me.Log("If not signed in, click Sign in (normal Chrome). Close that browser before Open Chrome or Start queue.")
+        Me.Log("If not signed in, click Sign in. Close that browser before Open Chrome or Start queue.")
         If Not Me._settings.Definition.SupportsQueue Then
             Me._status.Text = Me._settings.Definition.CalibrationMessage
             Me.Log(Me._status.Text)
@@ -187,7 +187,7 @@ Partial Public Class MainForm
         Me._previewTimer.Interval = Math.Clamp(Me._settings.PreviewDebounceMilliseconds, 1, 600000)
         Me._historyPreviewTimer.Interval = Me._previewTimer.Interval
         Dim definition As ProviderDefinition = Me._settings.Definition
-        Me._providerButton.Text = "Chatbot: " & definition.DisplayName & " — Change &mode"
+        Me._providerButton.Text = $"&Mode: {definition.DisplayName}"
         Me.SetProviderLogo(Me._provider)
         Me.note.Text = If(definition.SupportsQueue,
             definition.DisplayName & " settings. Use Codegen to record selectors. (Not configured) means a selector has not been set.",
@@ -216,7 +216,7 @@ Partial Public Class MainForm
         Me.ApplyProviderSettings()
         Dim definition As ProviderDefinition = Me._settings.Definition
         Me._status.Text = If(definition.SupportsQueue,
-            definition.DisplayName & " mode selected. Use Sign in (normal Chrome) if needed, then Open Chrome or Codegen.",
+            definition.DisplayName & " mode selected. Use Sign in if needed, then Open Chrome or Codegen.",
             definition.CalibrationMessage)
         Me.Log(Me._status.Text)
         Me.RefreshHistory()
@@ -260,6 +260,7 @@ Partial Public Class MainForm
         help.SetToolTip(Me._sourceBrowse, "Browse for the folder containing source images.")
         help.SetToolTip(Me._outputBrowse, "Browse for the folder where generated images are downloaded.")
         help.SetToolTip(Me._processedBrowse, "Browse for the folder where processed source images are moved.")
+        help.SetToolTip(Me._moveOriginals, "Move source images to the configured destination folder after a successful download.")
         help.SetToolTip(Me._openOutput, "Open the download folder in File Explorer.")
         help.SetToolTip(Me._followUpReattachImage, "Attach the same original image and the follow-up prompt in one message after an eligible reply. Recognized refusals are not resubmitted.")
         help.SetToolTip(Me._saveSettings, "Save the current settings for the selected chatbot.")
@@ -649,7 +650,7 @@ Partial Public Class MainForm
     Private Async Function OpenBrowserAsync(token As CancellationToken) As Task
         Me.SaveSettings()
         Await Me._web.OpenAsync(Me._settings, token, activateExisting:=True).ConfigureAwait(True)
-        Me._status.Text = "Chrome opened. For sign-in or extension installation, use Sign in (normal Chrome)."
+        Me._status.Text = "Chrome opened. For sign-in or extension installation, use Sign in."
     End Function
 
     ''' <summary>Displays the selector recording instructions and opens the Playwright inspector.</summary>

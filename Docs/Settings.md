@@ -19,7 +19,7 @@ These options are configured on the **Processing** tab rather than in the proper
 | Download intermediate images | On; when automatic downloads are enabled, save every successful stage. Off saves only the last stage. |
 | Automatically download generated AI images | Off; save the confirmed result when enabled. |
 | Prevent system sleep | Off; request that Windows prevent idle sleep while the queue runs, including quota waits. Does not keep the display on or prevent manual shutdown. |
-| Move source images after successful download | Off; select an archive destination before enabling it. |
+| Move on success | Off; move source images after a successful download. Select an archive destination before enabling it. |
 | Rejection follow-up | Off for new steps; each prompt has its own optional single eligible follow-up. |
 | Reattach the original image to the follow-up message | Off; controls whether the optional follow-up includes the original file. |
 
