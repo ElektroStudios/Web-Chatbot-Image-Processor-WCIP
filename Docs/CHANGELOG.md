@@ -15,6 +15,8 @@
 - Moved Chrome executable to the first setup row and reduced setup panel height with aligned path buttons and tighter vertical spacing.
 - Standardized action buttons and prompt/history selectors to the compact Browse button height, with font and DPI scaling.
 - Shortened setup and sign-in controls, and simplified the chatbot mode selector with a trailing dropdown chevron to reduce unnecessary horizontal space.
+- Reduced the default window size to the calculated minimum width and an 800-pixel height at 100% display scaling.
+- Migrated to .NET 10 and updated NuGet package dependencies.
 
 ## v1.0.5
 

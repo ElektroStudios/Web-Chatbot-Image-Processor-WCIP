@@ -114,6 +114,14 @@ Partial Public Class MainForm
         End Try
     End Sub
 
+    ''' <summary>Applies the minimum calculated window width and a DPI-scaled 800-pixel startup height, constrained by the current screen and minimum height.</summary>
+    Friend Sub ApplyInitialWindowSize()
+        Me.UpdateToolbarMinimumWidth()
+        Dim workingHeight As Integer = Screen.FromControl(Me).WorkingArea.Height
+        Dim startupHeight As Integer = Math.Max(Me.MinimumSize.Height, Math.Min(DarkTheme.Scale(Me, 800), workingHeight))
+        Me.Size = New Size(Me.MinimumSize.Width, startupHeight)
+    End Sub
+
     ''' <summary>Matches the progress bar's horizontal bounds to the active prompt text editor.</summary>
     Private Sub AlignProcessingProgress()
         If Me._closing OrElse Me._setupHidden OrElse Me.IsDisposed OrElse Me.Disposing Then Return

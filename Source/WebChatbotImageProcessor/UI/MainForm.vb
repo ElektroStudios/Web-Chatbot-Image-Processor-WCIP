@@ -140,7 +140,8 @@ Partial Public Class MainForm
         End Try
         Me._web = New ChatbotWebClient(AddressOf Me.Log)
         Me.ApplyProviderSettings()
-        Me.UpdateToolbarMinimumWidth()
+        Me.ApplyInitialWindowSize()
+        Me.CenterToScreen()
         ConfigureTextBoxLimits(Me)
         Me.WireEvents()
         Me.UpdateBrowserActions()

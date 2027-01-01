@@ -115,6 +115,32 @@ Public NotInheritable Class HistorySelectionTests
                End Sub)
     End Sub
 
+    ''' <summary>Checks that startup sizing uses the measured minimum width and an 800-logical-pixel height on the available screen.</summary>
+    <Fact>
+    Public Sub InitialWindowSizeUsesCalculatedMinimumWidth()
+        RunSta(Sub()
+                   Using form As New MainForm()
+                       ' Create the native handle without showing the form or loading provider data.
+                       Xunit.Assert.NotEqual(IntPtr.Zero, form.Handle)
+                       For Each definition As ProviderDefinition In ProviderCatalog.All
+                           form._providerButton.Text = $"&Mode: {definition.DisplayName}"
+                           form.Size = New Size(form.MinimumSize.Width + DarkTheme.Scale(form, 100), form.Height)
+                           form.ApplyInitialWindowSize()
+                           Xunit.Assert.Equal(form.MinimumSize.Width, form.Width)
+
+                           Dim desiredHeight As Integer = DarkTheme.Scale(form, 800)
+                           Dim workHeight As Integer = Screen.FromControl(form).WorkingArea.Height
+                           If workHeight >= desiredHeight AndAlso form.MinimumSize.Height <= desiredHeight Then
+                               Xunit.Assert.Equal(desiredHeight, form.Height)
+                           Else
+                               Xunit.Assert.True(form.Height >= form.MinimumSize.Height)
+                               Xunit.Assert.True(form.Height <= Math.Max(form.MinimumSize.Height, Math.Min(desiredHeight, workHeight)))
+                           End If
+                       Next
+                   End Using
+               End Sub)
+    End Sub
+
     ''' <summary>Checks that the toolbar remains on one row at the minimum width and supports horizontal access when the screen constrains that width.</summary>
     <Fact>
     Public Sub DisplayToolbarFitsAtMinimumWindowWidth()

@@ -284,7 +284,7 @@ Partial Public Class MainForm
         Me.ForeColor = DarkTheme.TextColor
         Me.Font = New Font("Segoe UI", 10.0F)
         Me.DoubleBuffered = True
-        Me.ClientSize = New Size(1300, 850)
+        Me.Size = New Size(1050, 800)
         Me.MinimumSize = New Size(1050, 700)
         Me.StartPosition = FormStartPosition.CenterScreen
         Me.Text = "Web Chatbot Image Processor (WCIP)"
