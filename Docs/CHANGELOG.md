@@ -1,6 +1,16 @@
 ﻿# Web Chatbot Image Processor (WCIP) Change Log 📋
 
-## v1.0.5 *(current)* 🆕
+## v1.0.6 *(current)* 🆕
+
+#### 🚀 New Features:
+- Added **Maximum rejects per conversation** (default: 1; 0 disables the limit). After the configured number of finally rejected images, the next image starts in a fresh conversation. The rejected image is not submitted again. Sequential prompting already isolates each original in its own conversation.
+- Added **Retry failed jobs on queue start** (disabled by default) for both single-prompt and sequential processing. Previously failed jobs are skipped unless enabled or explicitly requeued; sequences requiring review retain their existing protection.
+- Added History grid context menu commands to show the source or selected downloaded image in File Explorer, including archived originals.
+
+#### 🌟 Improvements:
+- Moved Chrome executable to the first setup row and reduced setup panel height with aligned path buttons and tighter vertical spacing.
+
+## v1.0.5
 
 #### 🛠️ Fixes:
 - Fixed Gemini waiting until the response timeout before recognizing explicit textual refusals when image download controls and completion markers are absent.

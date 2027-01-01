@@ -113,7 +113,7 @@ https://github.com/user-attachments/assets/daf95650-8568-456d-99d9-c32e6d740705
 - Batch AI-powered image editing with single prompts or ordered multi-prompt sequences and selectable Gemini, ChatGPT, Grok and Meta AI providers.
 - Persistent Chrome profiles, settings and processing history for each provider.
 - Browser-based sign-in and automated image processing through all four supported providers.
-- Configurable requests per conversation, response timeouts and retry limits for recognized temporary failures.
+- Configurable request and final rejection limits per conversation, response timeouts, retry limits for recognized temporary failures, and optional reprocessing of failed jobs when starting the queue.
 - Configurable original-image reattachment and an optional eligible rejection follow-up for each prompt, including the first.
 - Optional intermediate downloads and stage-specific history previews for prompt sequences.
 - Automatic recovery of newly created Meta AI conversations that remain in the sidebar instead of opening in the main view.

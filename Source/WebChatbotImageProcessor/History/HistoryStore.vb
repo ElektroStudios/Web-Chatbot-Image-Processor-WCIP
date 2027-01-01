@@ -489,9 +489,10 @@ Friend Class HistoryStore
     ''' <summary>Returns the eligible jobs in Windows natural order using their original paths.</summary>
     ''' <param name="jobs">The committed jobs in the current source collection.</param>
     ''' <param name="autoDownload">Whether automatic downloading is enabled.</param>
+    ''' <param name="retryFailedJobs">Whether to include failed jobs that do not require sequence review.</param>
     ''' <returns>The naturally ordered processing queue.</returns>
-    Friend Shared Function GetQueueJobs(jobs As IEnumerable(Of ImageJob), autoDownload As Boolean) As List(Of ImageJob)
-        Return jobs.Where(Function(job As ImageJob) job.IsQueueEligible(autoDownload)).OrderBy(Function(job As ImageJob) job.FilePath, WindowsNaturalComparer.Instance).ToList()
+    Friend Shared Function GetQueueJobs(jobs As IEnumerable(Of ImageJob), autoDownload As Boolean, Optional retryFailedJobs As Boolean = False) As List(Of ImageJob)
+        Return jobs.Where(Function(job As ImageJob) job.IsQueueEligible(autoDownload, retryFailedJobs)).OrderBy(Function(job As ImageJob) job.FilePath, WindowsNaturalComparer.Instance).ToList()
     End Function
 
     ''' <summary>Verifies the archived source of an eligible historical record and upgrades its legacy fingerprint when necessary.</summary>
@@ -619,7 +620,7 @@ Friend Class HistoryStore
             ' Archived jobs are reconciled below using their recorded archive, not a
             ' replacement file that happens to occupy the original path.
             If String.IsNullOrWhiteSpace(job.MovedPath) OrElse
-                (job.Status <> JobStatus.QuotaExceeded AndAlso Not job.IsQueueEligible(settings.AutoDownload)) Then result.Add(job)
+                (job.Status <> JobStatus.QuotaExceeded AndAlso Not job.IsQueueEligible(settings.AutoDownload, settings.RetryFailedJobsOnQueueStart)) Then result.Add(job)
         Next
         ' An explicit requeue must remain discoverable even when its original was
         ' moved into an excluded archive (including with recursion disabled).
@@ -627,7 +628,7 @@ Friend Class HistoryStore
         For Each job As ImageJob In staged
             token.ThrowIfCancellationRequested()
             If String.IsNullOrWhiteSpace(job.MovedPath) OrElse
-                (job.Status <> JobStatus.QuotaExceeded AndAlso Not job.IsQueueEligible(settings.AutoDownload)) OrElse
+                (job.Status <> JobStatus.QuotaExceeded AndAlso Not job.IsQueueEligible(settings.AutoDownload, settings.RetryFailedJobsOnQueueStart)) OrElse
                 Not IsInSourceScope(job.FilePath, sourceDirectory, settings.IncludeSubdirectories) Then Continue For
             If VerifyArchivedSource(job, report, token) Then result.Add(job)
         Next

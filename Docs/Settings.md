@@ -31,6 +31,8 @@ The optional rejection follow-up is separate: each prompt uses its own configure
 
 For multiple prompts, the first confirmed temporary-error response can use the existing retry budget in a fresh conversation. Later failures and ambiguous timeouts do not automatically replay the sequence or transfer its dependent steps to another chat. Review interrupted jobs before explicitly requeueing them. See [Prompt sequences](UserGuide.md#prompt-sequences).
 
+The rejected-image limit counts final rejected jobs, not each response or follow-up. It resets when a fresh conversation starts and never resends a rejected job. Previously failed jobs remain in History until explicitly requeued or admitted using **Retry failed jobs on queue start**.
+
 Quota handling uses a separate interval. This is the application's wait duration, not a prediction of the service's reset time. Unverified submissions may stop rather than be repeated. Respect the provider's usage limits.
 
 ## Queue settings
@@ -38,6 +40,8 @@ Quota handling uses a separate interval. This is the application's wait duration
 | Property-grid name | Default | Description |
 | :--- | ---: | :--- |
 | Image requests per conversation | 20 | Maximum image requests per conversation (1–100). Single-prompt processing starts a new conversation at this limit; multi-prompt processing requires all normal steps to fit the limit and isolates each original in its own conversation. |
+| Maximum rejects per conversation | 1 | Number of finally rejected images per conversation (0–100). When reached, the next image starts a new conversation; zero disables this limit. Multi-prompt jobs already use a new conversation per source. |
+| Retry failed jobs on queue start | False | Include previously failed jobs at Start queue in either mode. Off requires explicit requeue; interrupted sequences marked for review always require explicit requeue. Does not affect retries during an active image. |
 | Response Timeout (seconds) | 300 | Maximum waiting time for one response, in seconds. |
 | Delay between requests (ms) | 1,000 | Delay after a finished request before the next image or retry. Milliseconds. |
 | Quota retry interval (minutes) | 60 | Time to wait before retrying after image quota exhaustion. Minutes (1-1440). |
@@ -84,7 +88,7 @@ Quota handling uses a separate interval. This is the application's wait duration
 ## Valid ranges
 
 - Image requests per conversation: 1–100.
-- Maximum temporary error retries: 0–100.
+- Maximum temporary error retries and maximum rejects per conversation: 0–100.
 - Quota retry interval: 1–1,440 minutes.
 - Timeout properties expressed in seconds: 1–3,600.
 - Millisecond properties: 1–600,000, except inter-request delay, window restore delay and post-submit scroll delay, which can also be zero.

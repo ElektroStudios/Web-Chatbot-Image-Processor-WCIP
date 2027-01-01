@@ -222,6 +222,10 @@ Partial Public Class MainForm
     Friend WithEvents originalEdit As DarkMenuItem
     ''' <summary>Opens the downloaded image associated with the history selection.</summary>
     Friend WithEvents generatedEdit As DarkMenuItem
+    ''' <summary>Reveals the source or archived image of the history row in File Explorer.</summary>
+    Friend WithEvents originalExplorer As DarkMenuItem
+    ''' <summary>Reveals the selected downloaded image of the history row in File Explorer.</summary>
+    Friend WithEvents generatedExplorer As DarkMenuItem
     ''' <summary>Opens the distinct valid conversation URLs associated with the history selection.</summary>
     Friend WithEvents openConversation As DarkMenuItem
     ''' <summary>The history action that copies the selected rows as CSV.</summary>
@@ -425,19 +429,22 @@ Partial Public Class MainForm
         Me._processedBrowse = New DarkButton()
         Me._processedBrowse.Text = "Bro&wse…"
         Me._processedBrowse.Glyph = ButtonGlyph.Folder
-        Me._processedBrowse.Padding = New Padding(8, 4, 8, 4)
-        Me._processedBrowse.Margin = New Padding(3)
+        Me._processedBrowse.Padding = New Padding(8, 0, 8, 0)
+        Me._processedBrowse.Margin = New Padding(3, 1, 3, 1)
+        Me._processedBrowse.Dock = DockStyle.Fill
         Me._processedBrowse.Name = "_processedBrowse"
         Me._processedBrowse.Enabled = False
         Me._moveOriginals = New DarkCheckBox()
         Me._moveOriginals.Text = "Move source images after successful download"
         Me._moveOriginals.AutoSize = True
         Me._moveOriginals.Anchor = AnchorStyles.Left
+        Me._moveOriginals.Margin = New Padding(3, 1, 3, 1)
         Me._moveOriginals.Name = "_moveOriginals"
         Me._includeSubdirectories = New DarkCheckBox()
         Me._includeSubdirectories.Text = "Include subfolders"
         Me._includeSubdirectories.AutoSize = True
         Me._includeSubdirectories.Anchor = AnchorStyles.Left
+        Me._includeSubdirectories.Margin = New Padding(3, 1, 3, 1)
         Me._includeSubdirectories.Name = "_includeSubdirectories"
         Me._toggleSetup = New DarkButton()
         Me._toggleSetup.Text = "Hide setu&p"
@@ -629,20 +636,23 @@ Partial Public Class MainForm
         Me._sourceBrowse = New DarkButton()
         Me._sourceBrowse.Text = "&Browse…"
         Me._sourceBrowse.Glyph = ButtonGlyph.Folder
-        Me._sourceBrowse.Padding = New Padding(8, 4, 8, 4)
-        Me._sourceBrowse.Margin = New Padding(3)
+        Me._sourceBrowse.Padding = New Padding(8, 0, 8, 0)
+        Me._sourceBrowse.Margin = New Padding(3, 1, 3, 1)
+        Me._sourceBrowse.Dock = DockStyle.Fill
         Me._sourceBrowse.Name = "_sourceBrowse"
         Me._outputBrowse = New DarkButton()
         Me._outputBrowse.Text = "B&rowse…"
         Me._outputBrowse.Glyph = ButtonGlyph.Folder
-        Me._outputBrowse.Padding = New Padding(8, 4, 8, 4)
-        Me._outputBrowse.Margin = New Padding(3)
+        Me._outputBrowse.Padding = New Padding(8, 0, 8, 0)
+        Me._outputBrowse.Margin = New Padding(3, 1, 3, 1)
+        Me._outputBrowse.Dock = DockStyle.Fill
         Me._outputBrowse.Name = "_outputBrowse"
         Me._openOutput = New DarkButton()
         Me._openOutput.Text = "Open &downloads"
         Me._openOutput.Glyph = ButtonGlyph.Download
-        Me._openOutput.Padding = New Padding(8, 4, 8, 4)
-        Me._openOutput.Margin = New Padding(3)
+        Me._openOutput.Padding = New Padding(8, 0, 8, 0)
+        Me._openOutput.Margin = New Padding(3, 1, 3, 1)
+        Me._openOutput.Dock = DockStyle.Fill
         Me._openOutput.Name = "_openOutput"
         Me._chromePath = New DarkTextBox()
         Me._chromePath.MaxLength = 0
@@ -653,8 +663,9 @@ Partial Public Class MainForm
         Me._chromeBrowse = New DarkButton()
         Me._chromeBrowse.Text = "Brows&e…"
         Me._chromeBrowse.Glyph = ButtonGlyph.Folder
-        Me._chromeBrowse.Padding = New Padding(8, 4, 8, 4)
-        Me._chromeBrowse.Margin = New Padding(3)
+        Me._chromeBrowse.Padding = New Padding(8, 0, 8, 0)
+        Me._chromeBrowse.Margin = New Padding(3, 1, 3, 1)
+        Me._chromeBrowse.Dock = DockStyle.Fill
         Me._chromeBrowse.Name = "_chromeBrowse"
         Me._rootLayout = New DarkTable()
         Me._rootLayout.Dock = DockStyle.Fill
@@ -678,7 +689,8 @@ Partial Public Class MainForm
         Me.lbl4.Dock = DockStyle.Fill
         Me.lbl4.TextAlign = ContentAlignment.MiddleLeft
         Me.lbl4.AutoSize = True
-        Me.lbl4.Padding = New Padding(0, 4, 0, 4)
+        Me.lbl4.Padding = Padding.Empty
+        Me.lbl4.Margin = New Padding(3, 1, 3, 1)
         Me.lbl4.TabStop = False
         Me.lbl4.Name = "lbl4"
         Me.lbl2 = New Label()
@@ -686,7 +698,8 @@ Partial Public Class MainForm
         Me.lbl2.Dock = DockStyle.Fill
         Me.lbl2.TextAlign = ContentAlignment.MiddleLeft
         Me.lbl2.AutoSize = True
-        Me.lbl2.Padding = New Padding(0, 4, 0, 4)
+        Me.lbl2.Padding = Padding.Empty
+        Me.lbl2.Margin = New Padding(3, 1, 3, 1)
         Me.lbl2.TabStop = False
         Me.lbl2.Name = "lbl2"
         Me.lbl0 = New Label()
@@ -694,7 +707,8 @@ Partial Public Class MainForm
         Me.lbl0.Dock = DockStyle.Fill
         Me.lbl0.TextAlign = ContentAlignment.MiddleLeft
         Me.lbl0.AutoSize = True
-        Me.lbl0.Padding = New Padding(0, 4, 0, 4)
+        Me.lbl0.Padding = Padding.Empty
+        Me.lbl0.Margin = New Padding(3, 1, 3, 1)
         Me.lbl0.TabStop = False
         Me.lbl0.Name = "lbl0"
         Me.lbl1 = New Label()
@@ -702,7 +716,8 @@ Partial Public Class MainForm
         Me.lbl1.Dock = DockStyle.Fill
         Me.lbl1.TextAlign = ContentAlignment.MiddleLeft
         Me.lbl1.AutoSize = True
-        Me.lbl1.Padding = New Padding(0, 4, 0, 4)
+        Me.lbl1.Padding = Padding.Empty
+        Me.lbl1.Margin = New Padding(3, 1, 3, 1)
         Me.lbl1.TabStop = False
         Me.lbl1.Name = "lbl1"
         Me.browserActions = New DarkFlow()
@@ -916,6 +931,16 @@ Partial Public Class MainForm
         Me.generatedEdit.Text = "Open &downloaded image in default editor"
         Me.generatedEdit.Glyph = ButtonGlyph.Generated
         Me.historyMenu.Items.Add(Me.generatedEdit)
+        Me.originalExplorer = New DarkMenuItem()
+        Me.originalExplorer.Name = "originalExplorer"
+        Me.originalExplorer.Text = "Show source image in File Explorer"
+        Me.originalExplorer.Glyph = ButtonGlyph.RevealFile
+        Me.historyMenu.Items.Add(Me.originalExplorer)
+        Me.generatedExplorer = New DarkMenuItem()
+        Me.generatedExplorer.Name = "generatedExplorer"
+        Me.generatedExplorer.Text = "Show downloaded image in File Explorer"
+        Me.generatedExplorer.Glyph = ButtonGlyph.RevealFile
+        Me.historyMenu.Items.Add(Me.generatedExplorer)
         Me.openConversation = New DarkMenuItem()
         Me.openConversation.Name = "openConversation"
         Me.openConversation.Text = "Open &conversation in default browser"
@@ -992,10 +1017,10 @@ Partial Public Class MainForm
         Me._processedFrame.Name = "_processedFrame"
         Me._processedFrame.ShowBorder = True
         Me._processedFrame.BackColor = DarkTheme.Field
-        Me._processedFrame.Anchor = AnchorStyles.Left Or AnchorStyles.Right
+        Me._processedFrame.Dock = DockStyle.Fill
         Me._processedFrame.AutoSize = True
         Me._processedFrame.AutoSizeMode = AutoSizeMode.GrowAndShrink
-        Me._processedFrame.Margin = New Padding(3, 4, 3, 4)
+        Me._processedFrame.Margin = New Padding(3, 1, 3, 1)
         Me._processedFrame.Padding = New Padding(3, 2, 3, 2)
         Me._processedFrame.ColumnCount = 1
         Me._processedFrame.RowCount = 1
@@ -1008,68 +1033,68 @@ Partial Public Class MainForm
         Me._pathsPanel.Controls.Add(Me._processedFrame, 1, 3)
         Me._pathsPanel.Controls.Add(Me._processedBrowse, 2, 3)
         Me._pathsPanel.Controls.Add(Me._moveOriginals, 3, 3)
-        Me._pathsPanel.Controls.Add(Me.lbl2, 0, 2)
+        Me._pathsPanel.Controls.Add(Me.lbl2, 0, 0)
         Me._chromePathFrame = New DarkTable()
         Me._chromePathFrame.Name = "_chromePathFrame"
         Me._chromePathFrame.ShowBorder = True
         Me._chromePathFrame.BackColor = DarkTheme.Field
-        Me._chromePathFrame.Anchor = AnchorStyles.Left Or AnchorStyles.Right
+        Me._chromePathFrame.Dock = DockStyle.Fill
         Me._chromePathFrame.AutoSize = True
         Me._chromePathFrame.AutoSizeMode = AutoSizeMode.GrowAndShrink
-        Me._chromePathFrame.Margin = New Padding(3, 4, 3, 4)
+        Me._chromePathFrame.Margin = New Padding(3, 1, 3, 1)
         Me._chromePathFrame.Padding = New Padding(3, 2, 3, 2)
         Me._chromePathFrame.ColumnCount = 1
         Me._chromePathFrame.RowCount = 1
-        Me._chromePathFrame.TabIndex = 9
+        Me._chromePathFrame.TabIndex = 1
         Me._chromePathFrame.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         Me._chromePathFrame.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Me._chromePath.BorderStyle = BorderStyle.None
         Me._chromePath.Margin = Padding.Empty
         Me._chromePathFrame.Controls.Add(Me._chromePath, 0, 0)
-        Me._pathsPanel.Controls.Add(Me._chromePathFrame, 1, 2)
-        Me._pathsPanel.Controls.Add(Me._chromeBrowse, 2, 2)
-        Me._pathsPanel.Controls.Add(Me.lbl0, 0, 0)
+        Me._pathsPanel.Controls.Add(Me._chromePathFrame, 1, 0)
+        Me._pathsPanel.Controls.Add(Me._chromeBrowse, 2, 0)
+        Me._pathsPanel.Controls.Add(Me.lbl0, 0, 1)
         Me._sourceFrame = New DarkTable()
         Me._sourceFrame.Name = "_sourceFrame"
         Me._sourceFrame.ShowBorder = True
         Me._sourceFrame.BackColor = DarkTheme.Field
-        Me._sourceFrame.Anchor = AnchorStyles.Left Or AnchorStyles.Right
+        Me._sourceFrame.Dock = DockStyle.Fill
         Me._sourceFrame.AutoSize = True
         Me._sourceFrame.AutoSizeMode = AutoSizeMode.GrowAndShrink
-        Me._sourceFrame.Margin = New Padding(3, 4, 3, 4)
+        Me._sourceFrame.Margin = New Padding(3, 1, 3, 1)
         Me._sourceFrame.Padding = New Padding(3, 2, 3, 2)
         Me._sourceFrame.ColumnCount = 1
         Me._sourceFrame.RowCount = 1
-        Me._sourceFrame.TabIndex = 1
+        Me._sourceFrame.TabIndex = 4
         Me._sourceFrame.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         Me._sourceFrame.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Me._source.BorderStyle = BorderStyle.None
         Me._source.Margin = Padding.Empty
         Me._sourceFrame.Controls.Add(Me._source, 0, 0)
-        Me._pathsPanel.Controls.Add(Me._sourceFrame, 1, 0)
-        Me._pathsPanel.Controls.Add(Me._sourceBrowse, 2, 0)
-        Me._pathsPanel.Controls.Add(Me._includeSubdirectories, 3, 0)
-        Me._pathsPanel.Controls.Add(Me.lbl1, 0, 1)
+        Me._pathsPanel.Controls.Add(Me._sourceFrame, 1, 1)
+        Me._pathsPanel.Controls.Add(Me._sourceBrowse, 2, 1)
+        Me._pathsPanel.Controls.Add(Me._includeSubdirectories, 3, 1)
+        Me._pathsPanel.Controls.Add(Me.lbl1, 0, 2)
         Me._outputFrame = New DarkTable()
         Me._outputFrame.Name = "_outputFrame"
         Me._outputFrame.ShowBorder = True
         Me._outputFrame.BackColor = DarkTheme.Field
-        Me._outputFrame.Anchor = AnchorStyles.Left Or AnchorStyles.Right
+        Me._outputFrame.Dock = DockStyle.Fill
         Me._outputFrame.AutoSize = True
         Me._outputFrame.AutoSizeMode = AutoSizeMode.GrowAndShrink
-        Me._outputFrame.Margin = New Padding(3, 4, 3, 4)
+        Me._outputFrame.Margin = New Padding(3, 1, 3, 1)
         Me._outputFrame.Padding = New Padding(3, 2, 3, 2)
         Me._outputFrame.ColumnCount = 1
         Me._outputFrame.RowCount = 1
-        Me._outputFrame.TabIndex = 5
+        Me._outputFrame.TabIndex = 8
         Me._outputFrame.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         Me._outputFrame.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         Me._output.BorderStyle = BorderStyle.None
         Me._output.Margin = Padding.Empty
         Me._outputFrame.Controls.Add(Me._output, 0, 0)
-        Me._pathsPanel.Controls.Add(Me._outputFrame, 1, 1)
-        Me._pathsPanel.Controls.Add(Me._outputBrowse, 2, 1)
-        Me._pathsPanel.Controls.Add(Me._openOutput, 3, 1)
+        Me._pathsPanel.Controls.Add(Me._outputFrame, 1, 2)
+        Me._pathsPanel.Controls.Add(Me._outputBrowse, 2, 2)
+        Me._pathsPanel.Controls.Add(Me._openOutput, 3, 2)
         Me._rootLayout.Controls.Add(Me._pathsPanel, 0, 0)
         Me.browserActions.Controls.AddRange(New Control() {Me._signIn, Me._chrome, Me._closeChrome, Me._codegen, Me._scan, Me._start, Me._stop})
         Me._rootLayout.Controls.Add(Me.browserActions, 0, 1)
@@ -1175,17 +1200,17 @@ Partial Public Class MainForm
         Me.displayActions.TabIndex = 2
         Me.tabs.TabIndex = 3
         Me._status.TabIndex = 4
-        Me.lbl0.TabIndex = 0
+        Me.lbl0.TabIndex = 3
         Me._source.TabIndex = 0
-        Me._sourceBrowse.TabIndex = 2
-        Me._includeSubdirectories.TabIndex = 3
-        Me.lbl1.TabIndex = 4
+        Me._sourceBrowse.TabIndex = 5
+        Me._includeSubdirectories.TabIndex = 6
+        Me.lbl1.TabIndex = 7
         Me._output.TabIndex = 0
-        Me._outputBrowse.TabIndex = 6
-        Me._openOutput.TabIndex = 7
-        Me.lbl2.TabIndex = 8
+        Me._outputBrowse.TabIndex = 9
+        Me._openOutput.TabIndex = 10
+        Me.lbl2.TabIndex = 0
         Me._chromePath.TabIndex = 0
-        Me._chromeBrowse.TabIndex = 10
+        Me._chromeBrowse.TabIndex = 2
         Me.lbl4.TabIndex = 11
         Me._processed.TabIndex = 0
         Me._processedBrowse.TabIndex = 13

@@ -45,6 +45,8 @@ Public NotInheritable Class ProviderSettingsTests
                               Assert.Equal(provider, loaded.Provider)
                               Assert.Equal("custom-editor", loaded.EditorSelector)
                               Assert.Equal(7, loaded.MaxImagesPerConversation)
+                              Assert.Equal(1, loaded.MaxRejectsPerConversation)
+                              Assert.False(loaded.RetryFailedJobsOnQueueStart)
                               Assert.Equal(defaults.OutputDirectory, loaded.OutputDirectory)
                               For Each prop As PropertyDescriptor In TypeDescriptor.GetProperties(defaults)
                                   If prop.Name.EndsWith("Selector", StringComparison.Ordinal) AndAlso Not String.Equals(prop.Name, NameOf(AppSettings.EditorSelector), StringComparison.Ordinal) Then
@@ -54,17 +56,23 @@ Public NotInheritable Class ProviderSettingsTests
                               loaded.NormalizeSelectors()
                               Assert.False(loaded.Definition.UpgradeSelectors(loaded))
                               Assert.Equal("custom-editor", loaded.EditorSelector)
+                              loaded.MaxRejectsPerConversation = 3
+                              loaded.RetryFailedJobsOnQueueStart = True
                               JsonStore.Write(pathName, loaded)
                               Dim reloaded As AppSettings = JsonStore.ReadSettings(pathName, provider)
                               Assert.Equal(provider, reloaded.Provider)
                               Assert.Equal("custom-editor", reloaded.EditorSelector)
                               Assert.Equal(7, reloaded.MaxImagesPerConversation)
+                              Assert.Equal(3, reloaded.MaxRejectsPerConversation)
+                              Assert.True(reloaded.RetryFailedJobsOnQueueStart)
                               Using document As JsonDocument = JsonDocument.Parse(File.ReadAllText(pathName))
                                   Dim ignored As JsonElement
                                   Assert.False(document.RootElement.TryGetProperty("Provider", ignored))
                                   Assert.True(document.RootElement.TryGetProperty("MaxWallpapersPerConversation", ignored))
                               End Using
                               reloaded.RestoreVisibleDefaults()
+                              Assert.Equal(1, reloaded.MaxRejectsPerConversation)
+                              Assert.False(reloaded.RetryFailedJobsOnQueueStart)
                               Assert.Equal(defaults.EditorSelector, reloaded.EditorSelector)
                           End Sub)
     End Sub
@@ -88,6 +96,37 @@ Public NotInheritable Class ProviderSettingsTests
                               Assert.Equal("custom-file-input", loaded.DirectFileInputSelector)
                               Assert.False(loaded.Definition.UpgradeSelectors(loaded))
                           End Sub)
+    End Sub
+
+    ''' <summary>Checks disabled, below-limit and reached-limit rejection settings.</summary>
+    ''' <param name="limit">The configured limit.</param>
+    ''' <param name="rejectedImages">The number of finally rejected images.</param>
+    ''' <param name="expected">Whether the next image needs a new conversation.</param>
+    <Theory>
+    <InlineData(0, 0, False)>
+    <InlineData(0, 100, False)>
+    <InlineData(1, 0, False)>
+    <InlineData(1, 1, True)>
+    <InlineData(3, 2, False)>
+    <InlineData(3, 3, True)>
+    <InlineData(3, 4, True)>
+    <InlineData(100, 100, True)>
+    Public Sub RejectionLimitUsesConfiguredThreshold(limit As Integer, rejectedImages As Integer, expected As Boolean)
+        Dim settings As AppSettings = AppSettings.Defaults(ChatProvider.ChatGPT)
+        settings.MaxRejectsPerConversation = limit
+        settings.ValidateTiming()
+        Assert.Equal(expected, settings.RejectionLimitReached(rejectedImages))
+    End Sub
+
+    ''' <summary>Rejects rejection limits outside the supported range.</summary>
+    ''' <param name="limit">An invalid rejection limit.</param>
+    <Theory>
+    <InlineData(-1)>
+    <InlineData(101)>
+    Public Sub InvalidRejectionLimitsAreRejected(limit As Integer)
+        Dim settings As AppSettings = AppSettings.Defaults(ChatProvider.ChatGPT)
+        settings.MaxRejectsPerConversation = limit
+        Assert.Throws(Of InvalidOperationException)(Sub() settings.ValidateTiming())
     End Sub
 
     ''' <summary>Rejects migration through the wrong provider definition.</summary>

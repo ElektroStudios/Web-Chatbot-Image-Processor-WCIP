@@ -28,7 +28,7 @@ Partial Public Class MainForm
         If Me._settings IsNot Nothing AndAlso PromptSequenceSettings.IsSequentialEnabled(Me._settings) AndAlso Me._settings.PromptSequence IsNot Nothing AndAlso Me._settings.PromptSequence.Count > 1 Then
             Return "Stopped. Review interrupted sequences in History before requeueing."
         End If
-        Return "Stopped. Unfinished files can be retried when you start the queue again."
+        Return If(Me._settings IsNot Nothing AndAlso Me._settings.RetryFailedJobsOnQueueStart, "Stopped. Failed jobs can be retried when you start the queue again.", "Stopped. Requeue failed jobs in History before restarting them.")
     End Function
 
     ''' <summary>Processes multi-step jobs without mixing the context of different source images.</summary>
@@ -42,7 +42,7 @@ Partial Public Class MainForm
             Await Me.WaitForManualHistoryAsync().ConfigureAwait(True)
             token.ThrowIfCancellationRequested()
             Dim job As ImageJob = pending(index)
-            If job Is Nothing OrElse Not job.IsQueueEligible(Me._settings.AutoDownload) Then Continue For
+            If job Is Nothing OrElse Not job.IsQueueEligible(Me._settings.AutoDownload, Me._settings.RetryFailedJobsOnQueueStart) Then Continue For
             Me._activeHistoryJobKey = JobKey(job)
             Me.UpdateHistoryActions()
             If Not Await Me.VerifyQueuedSourceAsync(job, token).ConfigureAwait(True) Then Continue For

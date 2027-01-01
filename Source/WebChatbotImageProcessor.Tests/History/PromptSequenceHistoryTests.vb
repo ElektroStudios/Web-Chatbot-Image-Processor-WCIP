@@ -84,6 +84,7 @@ Public NotInheritable Class PromptSequenceHistoryTests
                               Dim interrupted As ImageJob = Assert.Single(store.Jobs)
                               Assert.True(interrupted.SequenceRequiresReview)
                               Assert.False(interrupted.IsQueueEligible(True))
+                              Assert.False(interrupted.IsQueueEligible(True, True))
                               Dim discovered As List(Of ImageJob) = store.Discover(settings, Sub(message As String) Console.WriteLine(message), CancellationToken.None)
                               Dim queue As List(Of ImageJob) = HistoryStore.GetQueueJobs(discovered, True)
                               Assert.Equal(2, queue.Count)

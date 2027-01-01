@@ -251,7 +251,10 @@ Public NotInheritable Class HistoryStoreTests
         reopened.Update(queue(1), JobStatus.Submitted, "Submitted")
         reopened = New HistoryStore(historyPath, ChatProvider.ChatGPT)
         discovered = reopened.Discover(settings, Sub(message As String) Console.WriteLine(message), CancellationToken.None)
-        queue = HistoryStore.GetQueueJobs(discovered, True)
+        Xunit.Assert.Equal("image-2.png,image-10.png,image-11.png", String.Join(",", HistoryStore.GetQueueJobs(discovered, True).Select(Function(job As ImageJob) job.FileName)))
+        settings.RetryFailedJobsOnQueueStart = True
+        discovered = reopened.Discover(settings, Sub(message As String) Console.WriteLine(message), CancellationToken.None)
+        queue = HistoryStore.GetQueueJobs(discovered, True, settings.RetryFailedJobsOnQueueStart)
         Xunit.Assert.Equal(names, String.Join(",", queue.Select(Function(job As ImageJob) job.FileName)))
         Xunit.Assert.Equal(JobStatus.Failed, queue(1).Status)
         Xunit.Assert.Equal(requeued.MovedPath, queue(1).ProcessingPath)

@@ -90,12 +90,13 @@ Public Class ImageJob
 
     ''' <summary>Determines whether the job is eligible for processing after quota handling.</summary>
     ''' <param name="autoDownload">Whether automatic downloading is enabled.</param>
+    ''' <param name="retryFailedJobs">Whether previously failed jobs may be admitted without an explicit requeue.</param>
     ''' <returns>True when the current state permits queue processing.</returns>
-    Friend Function IsQueueEligible(autoDownload As Boolean) As Boolean
+    Friend Function IsQueueEligible(autoDownload As Boolean, Optional retryFailedJobs As Boolean = False) As Boolean
         Return Me.Status = JobStatus.MovePending OrElse
             (Not Me.SequenceRequiresReview AndAlso
-             (Me.Status = JobStatus.Pending OrElse Me.Status = JobStatus.Failed OrElse
-              Me.Status = JobStatus.TemporaryError OrElse Me.Status = JobStatus.NeedsReview OrElse
+             (Me.Status = JobStatus.Pending OrElse
+              (retryFailedJobs AndAlso (Me.Status = JobStatus.Failed OrElse Me.Status = JobStatus.TemporaryError OrElse Me.Status = JobStatus.NeedsReview)) OrElse
               (Me.Status = JobStatus.Generated AndAlso autoDownload)))
     End Function
 

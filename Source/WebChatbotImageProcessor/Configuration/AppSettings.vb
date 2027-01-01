@@ -144,6 +144,21 @@ Partial Public Class AppSettings
     <Category("Queue"), Description("Maximum image requests per conversation (1–100). A new conversation starts when this limit is reached."), DisplayName("Image requests per conversation"), DefaultValue(20)>
     <JsonPropertyName("MaxWallpapersPerConversation")>
     Public Property MaxImagesPerConversation As Integer = 20
+    ''' <summary>Gets or sets the maximum number of finally rejected images in one conversation; zero disables this limit.</summary>
+    <Category("Queue"), Description("Maximum rejected images per conversation (0–100). When reached, the next image starts in a new conversation. Zero disables this limit. Sequential prompting already starts a new conversation for each image."), DisplayName("Maximum rejects per conversation"), DefaultValue(1)>
+    Public Property MaxRejectsPerConversation As Integer = 1
+    ''' <summary>Gets or sets whether previously failed jobs that do not require sequence review may be admitted when starting a queue.</summary>
+    <Category("Queue"), Description("Process previously failed jobs when Start queue is clicked. Off skips them until explicitly requeued. Interrupted sequences requiring review must still be explicitly requeued."), DisplayName("Retry failed jobs on queue start"), DefaultValue(False)>
+    Public Property RetryFailedJobsOnQueueStart As Boolean = False
+    ''' <summary>Determines whether the configured rejection limit requires a fresh conversation for the next image.</summary>
+    ''' <param name="rejectedImages">The number of finally rejected images in the current conversation.</param>
+    ''' <returns>True when the enabled limit has been reached.</returns>
+    ''' <exception cref="ArgumentOutOfRangeException">The rejection count is negative.</exception>
+    Friend Function RejectionLimitReached(rejectedImages As Integer) As Boolean
+        If rejectedImages < 0 Then Throw New ArgumentOutOfRangeException(NameOf(rejectedImages))
+        Return Me.MaxRejectsPerConversation > 0 AndAlso rejectedImages >= Me.MaxRejectsPerConversation
+    End Function
+
     ''' <summary>Maximum waiting time for one response, in seconds.</summary>
     <Category("Queue"), Description("Maximum waiting time for one response, in seconds."), DisplayName("Response Timeout (seconds)")>
     Public Property ResponseTimeoutSeconds As Integer = 300
@@ -245,7 +260,7 @@ Partial Public Class AppSettings
                 maximum = 1440
             ElseIf name = NameOf(MaxImagesPerConversation) Then
                 maximum = 100
-            ElseIf name = NameOf(MaxTemporaryRetries) Then
+            ElseIf name = NameOf(MaxTemporaryRetries) OrElse name = NameOf(MaxRejectsPerConversation) Then
                 minimum = 0
                 maximum = 100
             ElseIf name.EndsWith("Samples", StringComparison.Ordinal) OrElse name = NameOf(UploadMenuAttempts) Then

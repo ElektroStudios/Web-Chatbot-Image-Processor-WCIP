@@ -95,6 +95,8 @@ Partial Public Class MainForm
     Private _turns As Integer
     ''' <summary>The number of image requests submitted in the current conversation, used to enforce the configured image limit independently of follow-ups.</summary>
     Private _imageRequests As Integer
+    ''' <summary>The number of finally rejected images in the current conversation.</summary>
+    Private _rejectedImages As Integer
     ' Set when the chat ended in a state the next image must not inherit
     ' (for example an inconclusive reply to a follow-up).
     ''' <summary>Forces a fresh conversation before the next image when the previous conversation cannot safely be reused.</summary>
@@ -719,6 +721,7 @@ Partial Public Class MainForm
         Await Me._web.StartConversationAsync(token).ConfigureAwait(True)
         Me._turns = 0
         Me._imageRequests = 0
+        Me._rejectedImages = 0
         Me._forceNewConversation = False
     End Function
 
@@ -780,13 +783,19 @@ Partial Public Class MainForm
         Me._currentJobs = Await Task.Run(Function() Me._history.GetSourceJobs(Me._settings, token), token).ConfigureAwait(True)
         token.ThrowIfCancellationRequested()
         Dim quotaJobs As List(Of ImageJob) = Await Task.Run(Function() Me._currentJobs.Where(Function(j As ImageJob) j.Status = JobStatus.QuotaExceeded AndAlso Not j.SequenceRequiresReview).ToList(), token).ConfigureAwait(True)
-        Dim pending As List(Of ImageJob) = Await Task.Run(Function() HistoryStore.GetQueueJobs(Me._currentJobs, Me._settings.AutoDownload), token).ConfigureAwait(True)
+        Dim pending As List(Of ImageJob) = Await Task.Run(Function() HistoryStore.GetQueueJobs(Me._currentJobs, Me._settings.AutoDownload, Me._settings.RetryFailedJobsOnQueueStart), token).ConfigureAwait(True)
         token.ThrowIfCancellationRequested()
         If pending.Count > 0 OrElse quotaJobs.Count > 0 Then Me.ValidateQueueSettings()
         If quotaJobs.Count > 0 Then
             Dim replacements As Dictionary(Of ImageJob, ImageJob) = Await Task.Run(Function() Me._history.UpdateMany(quotaJobs, JobStatus.Pending, "Quota reset confirmed by user.", clearSequenceState:=False), token).ConfigureAwait(True)
             Me.ApplyHistoryReplacements(replacements)
-            pending = Await Task.Run(Function() HistoryStore.GetQueueJobs(Me._currentJobs, Me._settings.AutoDownload), token).ConfigureAwait(True)
+            pending = Await Task.Run(Function() HistoryStore.GetQueueJobs(Me._currentJobs, Me._settings.AutoDownload, Me._settings.RetryFailedJobsOnQueueStart), token).ConfigureAwait(True)
+        End If
+        token.ThrowIfCancellationRequested()
+        Dim skippedFailures As Integer = 0
+        If Not Me._settings.RetryFailedJobsOnQueueStart Then
+            skippedFailures = Await Task.Run(Function() Enumerable.Count(Me._currentJobs, Function(job As ImageJob) job.IsQueueEligible(Me._settings.AutoDownload, True) AndAlso Not job.IsQueueEligible(Me._settings.AutoDownload)), token).ConfigureAwait(True)
+            If skippedFailures > 0 Then Me.Log($"Skipped {DisplayFormatting.Number(skippedFailures)} previously failed image(s). Requeue them in History or enable Retry failed jobs on queue start.")
         End If
         token.ThrowIfCancellationRequested()
         Me._admittedHistoryJobs = pending
@@ -795,7 +804,13 @@ Partial Public Class MainForm
         Me.RefreshHistory()
         If pending.Count = 0 Then
             Dim reviewCount As Integer = Enumerable.Count(Me._currentJobs, Function(j As ImageJob) j.SequenceRequiresReview AndAlso j.Status <> JobStatus.Completed AndAlso j.Status <> JobStatus.Rejected)
-            Me._status.Text = If(reviewCount > 0, $"No pending images. {DisplayFormatting.Number(reviewCount)} sequences require review in History.", "No pending images in history for the selected source folder. Use Scan folder to discover images.")
+            If reviewCount > 0 Then
+                Me._status.Text = $"No pending images. {DisplayFormatting.Number(reviewCount)} sequences require review in History."
+            ElseIf skippedFailures > 0 Then
+                Me._status.Text = $"No pending images. {DisplayFormatting.Number(skippedFailures)} failed image(s) skipped. Requeue them in History."
+            Else
+                Me._status.Text = "No pending images in history for the selected source folder. Use Scan folder to discover images."
+            End If
             Me.Log(Me._status.Text)
             Return
         End If
@@ -812,7 +827,7 @@ Partial Public Class MainForm
             Await Me.WaitForManualHistoryAsync().ConfigureAwait(True)
             token.ThrowIfCancellationRequested()
             Dim job As ImageJob = pending(index)
-            If job Is Nothing OrElse Not job.IsQueueEligible(Me._settings.AutoDownload) Then Continue For
+            If job Is Nothing OrElse Not job.IsQueueEligible(Me._settings.AutoDownload, Me._settings.RetryFailedJobsOnQueueStart) Then Continue For
             Me._activeHistoryJobKey = JobKey(job)
             Me.UpdateHistoryActions()
             ' Temporary errors and response timeouts consume the same per-image retry budget.
@@ -934,7 +949,7 @@ Partial Public Class MainForm
                 job.DownloadPath = ""
                 job.Attempts += 1
                 job.ConversationUrl = Me._web.CurrentUrl
-                ' Record submission before sending; unfinished jobs are eligible on the next explicit start.
+                ' Record submission before sending; interrupted jobs become Failed and are subject to the queue-start retry setting.
                 Await Me.PersistHistoryJobAsync(job, JobStatus.Sending, "About to submit to " & Me._provider.ToString() & ".").ConfigureAwait(True)
                 Me.RefreshHistory()
                 Dim result As GenerationResult = Nothing
@@ -1006,8 +1021,12 @@ Partial Public Class MainForm
                         Await Me.PersistHistoryJobAsync(job, JobStatus.Failed, exhaustionDetail & " " & result.Detail).ConfigureAwait(True)
                         Me.Log($"FAILED: {job.FileName} — {failureReason}; {exhaustionDetail} Continuing with the next image.")
                     Case JobStatus.Rejected
-                        ' Final rejection (the optional single follow-up, if any, was already
-                        ' tried above): advance to the next file.
+                        ' Never resend the rejected image. Rotate the conversation only before a subsequent image.
+                        Me._rejectedImages += 1
+                        If Me._settings.RejectionLimitReached(Me._rejectedImages) Then
+                            Me._forceNewConversation = True
+                            Me.Log($"Rejected image limit reached ({DisplayFormatting.Number(Me._rejectedImages)}/{DisplayFormatting.Number(Me._settings.MaxRejectsPerConversation)}). The next image will start a new conversation.")
+                        End If
                     Case JobStatus.Completed
                         If Me._settings.AutoDownload Then
                             Dim downloadError As Exception = Nothing
@@ -1846,10 +1865,14 @@ Partial Public Class MainForm
                                                                   Dim job As ImageJob = Me.CurrentHistoryJob()
                                                                   If job IsNot Nothing Then OpenImageEditor(Me.SelectedHistoryDownload(job))
                                                               End Sub)
+        AddHandler Me.originalExplorer.Click, Sub() Me.GuardSync(Sub() OpenImageInExplorer(DirectCast(Me.originalExplorer.Tag, String)))
+        AddHandler Me.generatedExplorer.Click, Sub() Me.GuardSync(Sub() OpenImageInExplorer(DirectCast(Me.generatedExplorer.Tag, String)))
         AddHandler Me.openConversation.Click, AddressOf Me.OpenSelectedConversationsClick
         AddHandler Me.historyMenu.Opening, Sub(sender As Object, e As CancelEventArgs)
                                                Me._historyMenuJobs = Nothing
                                                Me._historyMenuStore = Nothing
+                                               Me.originalExplorer.Tag = ""
+                                               Me.generatedExplorer.Tag = ""
                                                If (Me._active AndAlso Not Me._queueActive) OrElse Me._historyContextBlank Then
                                                    Me._historyContextBlank = False
                                                    e.Cancel = True
@@ -1864,8 +1887,14 @@ Partial Public Class MainForm
                                                Me._historyMenuStore = Me._history
                                                Me.UpdateHistoryActions()
                                                Me.copyHistoryRows.Enabled = Not Me._closing AndAlso Me._grid.SelectedRows.Count > 0
-                                               Me.originalEdit.Enabled = job IsNot Nothing AndAlso File.Exists(OriginalPath(job))
-                                               Me.generatedEdit.Enabled = job IsNot Nothing AndAlso File.Exists(Me.SelectedHistoryDownload(job))
+                                               Dim original As String = OriginalPath(job)
+                                               Dim generated As String = Me.SelectedHistoryDownload(job)
+                                               Me.originalExplorer.Tag = original
+                                               Me.generatedExplorer.Tag = generated
+                                               Me.originalEdit.Enabled = File.Exists(original)
+                                               Me.generatedEdit.Enabled = File.Exists(generated)
+                                               Me.originalExplorer.Enabled = Me.originalEdit.Enabled
+                                               Me.generatedExplorer.Enabled = Me.generatedEdit.Enabled
                                                Me.openConversation.Enabled = Not Me._closing AndAlso Not Me._openingConversations AndAlso Me.HasSelectedConversationUrl()
                                            End Sub
     End Sub

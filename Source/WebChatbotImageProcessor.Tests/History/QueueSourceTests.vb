@@ -110,6 +110,29 @@ Public NotInheritable Class QueueSourceTests
                           End Sub)
     End Sub
 
+    ''' <summary>Verifies that failed jobs are opt-in and review-protected sequences are never automatically admitted.</summary>
+    ''' <param name="retryFailedJobs">Whether to include failed jobs.</param>
+    <Theory>
+    <InlineData(False)>
+    <InlineData(True)>
+    Public Sub FailedJobsRequireOptIn(retryFailedJobs As Boolean)
+        Dim pending As New ImageJob With {.FilePath = "image-1.png", .Status = JobStatus.Pending}
+        Dim failed As New ImageJob With {.FilePath = "image-2.png", .Status = JobStatus.Failed}
+        Dim temporary As New ImageJob With {.FilePath = "image-3.png", .Status = JobStatus.TemporaryError}
+        Dim legacy As New ImageJob With {.FilePath = "image-4.png", .Status = JobStatus.NeedsReview}
+        Dim interrupted As New ImageJob With {.FilePath = "image-5.png", .Status = JobStatus.Failed, .SequenceRequiresReview = True}
+        Dim rejected As New ImageJob With {.FilePath = "image-6.png", .Status = JobStatus.Rejected}
+        Dim movePending As New ImageJob With {.FilePath = "image-7.png", .Status = JobStatus.MovePending}
+        Dim generated As New ImageJob With {.FilePath = "image-8.png", .Status = JobStatus.Generated}
+        Dim jobs As ImageJob() = {generated, movePending, rejected, interrupted, legacy, temporary, failed, pending}
+        Dim queue As List(Of ImageJob) = HistoryStore.GetQueueJobs(jobs, True, retryFailedJobs)
+        Assert.Equal(If(retryFailedJobs, "image-1.png,image-2.png,image-3.png,image-4.png,image-7.png,image-8.png", "image-1.png,image-7.png,image-8.png"), String.Join(",", queue.Select(Function(job As ImageJob) job.FileName)))
+        Assert.False(interrupted.IsQueueEligible(True, retryFailedJobs))
+        Assert.Equal(JobStatus.Failed, failed.Status)
+        Assert.DoesNotContain(generated, HistoryStore.GetQueueJobs(jobs, False, retryFailedJobs))
+        Assert.False(failed.IsQueueEligible(True))
+    End Sub
+
     ''' <summary>Checks that cancelled admission leaves persisted and live history untouched.</summary>
     <Fact>
     Public Sub CancelledAdmissionDoesNotModifyHistory()
